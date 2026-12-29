@@ -77,8 +77,8 @@ for (const file of migrations) {
     assert.match(sql, /create or replace function public\.te7_accept_room_invite/i, file + ": invite acceptance replacement missing");
     assert.match(sql, /create or replace function public\.te7_join_room/i, file + ": room-code join replacement missing");
     assert.match(sql, /join public\.te7_blocks b/i, file + ": all-member block check missing");
-    assert.match(sql, /pg_advisory_xact_lock[\\s\\S]*?hashtextextended/i, file + ": pair lock serialization missing");
-    assert.match(sql, /v_member_ids[\\s\\S]*?is distinct from[\\s\\S]*?v_current_member_ids/i, file + ": room membership snapshot recheck missing");
+    assert.match(sql, /pg_advisory_xact_lock[\s\S]*?hashtextextended/i, file + ": pair lock serialization missing");
+    assert.match(sql, /v_member_ids[\s\S]*?is distinct from[\s\S]*?v_current_member_ids/i, file + ": room membership snapshot recheck missing");
     assert.match(sql, /revoke execute on function public\.te7_accept_room_invite\(uuid,text\) from public, anon/i, file + ": invite RPC public execution not revoked");
     assert.match(sql, /revoke execute on function public\.te7_join_room\(text,text\) from public, anon/i, file + ": join RPC public execution not revoked");
   }
