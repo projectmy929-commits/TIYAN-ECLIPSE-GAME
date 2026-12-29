@@ -8,11 +8,11 @@
 <div id="menu"><div id="card">
 <h1>⚡ TIYAN-ECLIPSE 7</h1><p>Solo AI, friend ke saath 1v1, ya squad room. Online play ke liye account sign-in zaroori hai.</p>
 <section id="auth"><h2>Account / Sign in</h2><input id="name" maxlength="24" placeholder="Player name (sign up ke liye)"><input id="email" type="email" autocomplete="email" placeholder="Email"><input id="password" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)"><div class="row"><button id="signup">Create account</button><button class="secondary" id="signin">Sign in</button></div><div style="margin-top:8px"><button class="secondary" id="soloGuest">PLAY SOLO WITHOUT ACCOUNT</button></div><p class="muted" id="authMsg">Email confirmation enabled ho sakta hai. Verification ke baad sign in karo.</p></section>
-<section id="lobby" class="hidden"><div class="row"><div><b id="who"></b><div class="muted">Your UID: <b id="myUid"></b></div></div><button class="secondary" id="signout">Sign out</button></div>
-<h2>1. Friends</h2><div class="row"><input id="findUid" inputmode="numeric" placeholder="12-digit UID"><button id="findFriend">Search UID</button></div><div id="searchResult" class="muted"></div><div id="incoming"></div><div id="friends"></div>
+<section id="lobby" class="hidden"><div class="row"><div><b id="who"></b><div class="muted">Your UID: <b id="myUid"></b></div></div><span><button class="secondary" id="editProfile">Edit name</button> <button class="secondary" id="signout">Sign out</button></span></div>
+<h2>1. Friends</h2><div class="row"><input id="findUid" inputmode="numeric" placeholder="12-digit UID"><button id="findFriend">Search UID</button></div><div id="searchResult" class="muted"></div><div id="socialStatus" class="muted" role="status" aria-live="polite"></div><h3>Incoming requests</h3><div id="incoming"></div><h3>Sent requests</h3><div id="outgoing"></div><h3>Friends</h3><div id="friends"></div><h3>Room invitations</h3><div id="roomInvites"></div><h3>Blocked players</h3><div id="blocked"></div>
 <h2>2. Game mode</h2><div class="tabs"><button id="solo">SOLO PLAY</button><button id="duo">TWO PLAYER</button><button id="squad">MULTIPLAYER</button></div>
 <div id="onlineSetup" class="hidden"><p class="muted">Role choose karo, room create karo ya friend ka code enter karo.</p><label>My role</label><select id="myRole"><option value="runner">Runner / Chor</option><option value="hunter">Hunter / Sipahi</option></select><div class="row"><button id="createRoom">Create room</button><input id="joinCode" maxlength="6" placeholder="Room code"><button id="joinRoom">Join</button></div>
-<div id="roomBox" class="hidden"><h2>Room <b id="roomCode"></b></h2><div class="muted" id="roomInfo"></div><div id="members"></div><div class="row"><button class="secondary" id="copyCode">Copy code</button><button id="readyBtn">I'm Ready</button></div><div id="inviteFriends"></div><button id="startRoom" class="hidden">HOST: START MATCH</button></div></div>
+<div id="roomBox" class="hidden"><h2>Room <b id="roomCode"></b></h2><div class="muted" id="roomInfo"></div><div id="members"></div><div class="row"><button class="secondary" id="copyCode">Copy code</button><button id="readyBtn">I'm Ready</button></div><div id="inviteFriends"></div><button id="startRoom" class="hidden">HOST: START MATCH</button><button class="secondary" id="leaveRoom">LEAVE ROOM</button></div></div>
 <p class="muted">Solo mode AI ke saath offline chalega. Online room mein signed-in players realtime sync honge.</p></section>
 </div></div>
 <div id="controls"><div class="pad" id="pad">DRAG TO MOVE</div><div class="actions"><button id="dash">DASH</button><button id="jump">JUMP</button></div></div>
@@ -35,10 +35,10 @@ function startOnline(cfg){online=true;active=true;role=cfg.role;roomId=cfg.roomI
 window.TE7StartOnline=startOnline;
 window.TE7EndOnline=state=>{active=false;roundEnding=false;$('status').textContent='ROUND COMPLETE: '+(state?.result||'Finished')+' · Roles swapped. Rematch ke liye Ready ho jao.';setTimeout(()=>{$('menu').style.display='flex'},1200)};
 window.TE7SetRemote=row=>{if(row?.user_id)remote.set(row.user_id,row)};
-window.TE7UpdateMembers=list=>{members=list||[];for(const m of members)if(!models.has(m.user_id))models.set(m.user_id,makePlayer(m.player_role==='runner'?0x24d4b1:0xf05b55))};
+window.TE7UpdateMembers=list=>{members=list||[];const activeIds=new Set(members.map(m=>m.user_id));for(const [id,obj] of models){if(!activeIds.has(id)){scene.remove(obj);models.delete(id);remote.delete(id)}}for(const m of members){const color=m.player_role==='runner'?0x24d4b1:0xf05b55;if(!models.has(m.user_id))models.set(m.user_id,makePlayer(color));else models.get(m.user_id).children[0]?.material?.color?.setHex(color)}};
 function movePlayer(p,x,z){const nx=THREE.MathUtils.clamp(p.position.x+x,-46,46),nz=THREE.MathUtils.clamp(p.position.z+z,-46,46);for(const o of obstacles)if(Math.hypot(nx-o.x,nz-o.z)<o.r+.45)return;p.position.x=nx;p.position.z=nz}
 function loop(now){requestAnimationFrame(loop);const dt=Math.min(.04,(now-last)/1000);last=now;if(active){const me=online?models.get(userId):(role==='runner'?soloRunner:soloHunter);if(me){const sprint=now<dashUntil&&energy>0;energy=sprint?Math.max(0,energy-34*dt):Math.min(100,energy+16*dt);$('energy').style.width=energy+'%';movePlayer(me,move.x*(sprint?8:4.5)*dt,move.z*(sprint?8:4.5)*dt);
-if(online){seconds=Math.max(0,90-(Date.now()-startedAt)/1000);$('time').textContent=Math.ceil(seconds);for(const m of members){if(m.user_id===userId)continue;const obj=models.get(m.user_id),st=remote.get(m.user_id);if(obj&&st){obj.position.x+=(st.x-obj.position.x)*.4;obj.position.z+=(st.z-obj.position.z)*.4}}if(sendFn&&now-lastSend>120&&!roundEnding){lastSend=now;sendFn({x:me.position.x,z:me.position.z,energy,role})}let caught=false;for(const m of members){if(m.user_id===userId)continue;const obj=models.get(m.user_id);if(obj&&Math.hypot(obj.position.x-me.position.x,obj.position.z-me.position.z)<1.25&&m.player_role!==role)caught=true}if(caught&&!roundEnding){roundEnding=true;$('status').textContent='Capture! Match result sync ho raha hai…';sendFn?.({finished:true,result:role==='runner'?'Runner captured by Hunter':'Hunter tagged the Runner'})}if(seconds===0&&!roundEnding){roundEnding=true;$('status').textContent='Time up! Match result sync ho raha hai…';sendFn?.({finished:true,result:role==='runner'?'Runner survived the round':'Time expired'})}}
+if(online){seconds=Math.max(0,90-(Date.now()-startedAt)/1000);$('time').textContent=Math.ceil(seconds);for(const m of members){if(m.user_id===userId)continue;const obj=models.get(m.user_id),st=remote.get(m.user_id);if(obj&&st){obj.position.x+=(st.x-obj.position.x)*.4;obj.position.z+=(st.z-obj.position.z)*.4}}if(sendFn&&now-lastSend>160&&!roundEnding){lastSend=now;sendFn({x:me.position.x,z:me.position.z,sprint})}}
 else{const ai=role==='runner'?soloHunter:soloRunner,dx=me.position.x-ai.position.x,dz=me.position.z-ai.position.z,len=Math.hypot(dx,dz)||1,dir=role==='runner'?1:-1;movePlayer(ai,dx/len*2.8*dt*dir,dz/len*2.8*dt*dir);if(len<1.25){$('status').textContent='CAPTURE! Roles swap ho rahe hain';active=false;setTimeout(()=>{role=role==='runner'?'hunter':'runner';setRole(role);resetSolo();active=true},1300)}seconds=Math.max(0,seconds-dt);$('time').textContent=Math.ceil(seconds);if(seconds===0){$('status').textContent=role==='runner'?'RUNNER WINS!':'HUNTER WINS!';active=false;setTimeout(()=>{role=role==='runner'?'hunter':'runner';setRole(role);resetSolo();active=true},1300)}}
 camera.position.lerp(new THREE.Vector3(me.position.x,12,me.position.z+15),.08);camera.lookAt(me.position.x,0,me.position.z)}}renderer.render(scene,camera)}
 camera.position.set(0,12,17);requestAnimationFrame(loop);
@@ -46,42 +46,172 @@ $('dash').onpointerdown=()=>{if(energy>10)dashUntil=performance.now()+850};$('ju
 function setKey(k,on){if(['w','arrowup'].includes(k))move.z=on?-1:0;if(['s','arrowdown'].includes(k))move.z=on?1:0;if(['a','arrowleft'].includes(k))move.x=on?-1:0;if(['d','arrowright'].includes(k))move.x=on?1:0;if(k==='shift'&&on&&energy>10)dashUntil=performance.now()+850}
 addEventListener('keydown',e=>setKey(e.key.toLowerCase(),true));addEventListener('keyup',e=>setKey(e.key.toLowerCase(),false));
 const pad=$('pad');function padMove(e){const r=pad.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);move={x:THREE.MathUtils.clamp(x,-1,1),z:THREE.MathUtils.clamp(y,-1,1)};pad.textContent='●'}
-pad.onpointerdown=e=>{padDown=true;pad.setPointerCapture(e.pointerId);padMove(e)};pad.onpointermove=e=>{if(padDown)padMove(e)};pad.onpointerup=pad.onpointercancel=()=>{padDown=false;move={x:0,z:0};pad.textContent='DRAG TO MOVE'};
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight)});
+let padPointer=null;pad.onpointerdown=e=>{if(padDown)return;padDown=true;padPointer=e.pointerId;pad.setPointerCapture(e.pointerId);padMove(e)};pad.onpointermove=e=>{if(padDown&&e.pointerId===padPointer)padMove(e)};pad.onpointerup=pad.onpointercancel=e=>{if(e.pointerId!==padPointer)return;padDown=false;padPointer=null;move={x:0,z:0};pad.textContent='DRAG TO MOVE'};
+const resizeGame=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight)};addEventListener('resize',resizeGame,{passive:true});addEventListener('orientationchange',resizeGame,{passive:true});document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden){padDown=false;move={x:0,z:0}}});
 })();
 </script>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const sb=createClient('https://bqoosznixpfjwerziixp.supabase.co','sb_publishable_8QR7wUyjynDyT9obor0DxA_9GgqjQu1',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-const $=id=>document.getElementById(id);let user=null,profile=null,currentRoom=null,roomChannel=null,presenceChannel=null,globalPresence=null,roomMembers=[],friendsData=[],gameStarted=false,onlineUsers=new Set();
+const $=id=>document.getElementById(id);let user=null,profile=null,currentRoom=null,roomChannel=null,presenceChannel=null,globalPresence=null,roomMembers=[],friendsData=[],gameStarted=false,onlineUsers=new Set();let actionBusy=false;
 function status(t,bad=false){$('authMsg').textContent=t;$('authMsg').className=bad?'danger':'muted'}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function authView(){ $('auth').classList.remove('hidden');$('lobby').classList.add('hidden');$('menu').style.display='flex'}
 function lobbyView(){ $('auth').classList.add('hidden');$('lobby').classList.remove('hidden');$('menu').style.display='flex'}
 async function profiles(ids){if(!ids.length)return[];const {data,error}=await sb.from('te7_profiles').select('user_id,player_uid,display_name').in('user_id',ids);if(error)throw error;return data||[]}
-async function loadFriends(){const {data,error}=await sb.from('te7_friendships').select('user_low,user_high').or('user_low.eq.'+user.id+',user_high.eq.'+user.id);if(error)throw error;const ids=(data||[]).map(x=>x.user_low===user.id?x.user_high:x.user_low);friendsData=await profiles(ids);$('friends').innerHTML=friendsData.length?friendsData.map(f=>'<div class="list"><span>'+esc(f.display_name)+' · UID '+f.player_uid+(onlineUsers.has(f.user_id)?' · ONLINE':' · OFFLINE')+'</span><button data-invite="'+f.user_id+'">Invite</button></div>').join(''):'<div class="muted">Abhi friends nahi hain. UID se search karo.</div>';document.querySelectorAll('[data-invite]').forEach(b=>b.onclick=()=>sendInvite(b.dataset.invite))}
-async function loadRequests(){const {data,error}=await sb.from('te7_friend_requests').select('id,sender_id').eq('receiver_id',user.id).eq('status','pending');if(error)throw error;const people=await profiles((data||[]).map(x=>x.sender_id));$('incoming').innerHTML=(data||[]).map(r=>{const p=people.find(x=>x.user_id===r.sender_id);return '<div class="list"><span>Friend request: '+esc(p?.display_name||'Player')+' · UID '+(p?.player_uid||'')+'</span><span><button data-accept="'+r.id+'">Accept</button> <button class="secondary" data-decline="'+r.id+'">Decline</button></span></div>'}).join('');document.querySelectorAll('[data-accept]').forEach(b=>b.onclick=async()=>{const {error}=await sb.rpc('te7_accept_friend_request',{p_request:b.dataset.accept});if(error)alert(error.message);else loadSocial()});document.querySelectorAll('[data-decline]').forEach(b=>b.onclick=async()=>{const {error}=await sb.rpc('te7_decline_friend_request',{p_request:b.dataset.decline});if(error)alert(error.message);else loadRequests()})}
-async function loadInvites(){const {data,error}=await sb.from('te7_room_invites').select('id,sender_id').eq('receiver_id',user.id).eq('status','pending');if(error)return;const people=await profiles((data||[]).map(x=>x.sender_id));$('incoming').innerHTML+=(data||[]).map(i=>'<div class="list"><span>Room invite from '+esc(people.find(p=>p.user_id===i.sender_id)?.display_name||'Friend')+'</span><button data-room-invite="'+i.id+'">Join room</button></div>').join('');document.querySelectorAll('[data-room-invite]').forEach(b=>b.onclick=async()=>{const {data,error}=await sb.rpc('te7_accept_room_invite',{p_invite:b.dataset.roomInvite,p_role:$('myRole').value});if(error)alert(error.message);else await enterRoom(data)})}
-async function loadSocial(){await loadFriends();await loadRequests();await loadInvites()}
-async function initSession(session){user=session?.user||null;if(!user){profile=null;authView();return}try{const {data,error}=await sb.from('te7_profiles').select('*').eq('user_id',user.id).single();if(error)throw error;profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;await sb.from('te7_profiles').update({last_seen_at:new Date().toISOString()}).eq('user_id',user.id);lobbyView();await loadSocial();subscribeGlobalPresence()}catch(e){status('Profile error: '+e.message,true)}}
-$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
+function socialMessage(message,bad=false){const n=$('socialStatus');if(n){n.textContent=message;n.style.color=bad?'#ff8178':'#8fe7c5'}}
+async function loadFriends(){
+ const {data,error}=await sb.from('te7_friendships').select('user_low,user_high').or('user_low.eq.'+user.id+',user_high.eq.'+user.id);if(error)throw error;
+ const ids=(data||[]).map(x=>x.user_low===user.id?x.user_high:x.user_low);friendsData=await profiles(ids);
+ $('friends').innerHTML=friendsData.length?friendsData.map(f=>'<div class="list"><span>'+esc(f.display_name)+' · UID '+f.player_uid+(onlineUsers.has(f.user_id)?' · ONLINE':' · OFFLINE')+'</span><span><button data-invite="'+f.user_id+'">Invite</button> <button class="secondary" data-remove-friend="'+f.user_id+'">Remove</button> <button class="secondary" data-block-player="'+f.user_id+'">Block</button> <button class="secondary" data-report-player="'+f.user_id+'">Report</button></span></div>').join(''):'<div class="muted">Abhi friends nahi hain. UID se search karo.</div>';
+ document.querySelectorAll('[data-invite]').forEach(b=>b.onclick=()=>sendInvite(b.dataset.invite));
+ document.querySelectorAll('[data-remove-friend]').forEach(b=>b.onclick=()=>removeFriend(b.dataset.removeFriend));
+ document.querySelectorAll('[data-block-player]').forEach(b=>b.onclick=()=>blockPlayer(b.dataset.blockPlayer));
+ document.querySelectorAll('[data-report-player]').forEach(b=>b.onclick=()=>reportPlayer(b.dataset.reportPlayer));
+}
+async function loadRequests(){
+ const {data,error}=await sb.from('te7_friend_requests').select('id,sender_id,receiver_id').or('sender_id.eq.'+user.id+',receiver_id.eq.'+user.id).eq('status','pending');if(error)throw error;
+ const requests=data||[],people=await profiles([...new Set(requests.map(x=>x.sender_id===user.id?x.receiver_id:x.sender_id))]),person=id=>people.find(x=>x.user_id===id);
+ const incoming=requests.filter(x=>x.receiver_id===user.id),outgoing=requests.filter(x=>x.sender_id===user.id);
+ $('incoming').innerHTML=incoming.map(r=>{const p=person(r.sender_id);return '<div class="list"><span>Friend request: '+esc(p?.display_name||'Player')+' · UID '+(p?.player_uid||'')+'</span><span><button data-accept="'+r.id+'">Accept</button> <button class="secondary" data-decline="'+r.id+'">Decline</button></span></div>'}).join('');
+ $('outgoing').innerHTML=outgoing.map(r=>{const p=person(r.receiver_id);return '<div class="list"><span>Sent to '+esc(p?.display_name||'Player')+' · UID '+(p?.player_uid||'')+'</span><button class="secondary" data-cancel-request="'+r.id+'">Cancel</button></div>'}).join('');
+ document.querySelectorAll('[data-accept]').forEach(b=>b.onclick=async()=>{const {error}=await sb.rpc('te7_accept_friend_request',{p_request:b.dataset.accept});if(error)socialMessage(error.message,true);else{socialMessage('Friend request accepted.');await loadSocial()}});
+ document.querySelectorAll('[data-decline]').forEach(b=>b.onclick=async()=>{const {error}=await sb.rpc('te7_decline_friend_request',{p_request:b.dataset.decline});if(error)socialMessage(error.message,true);else{socialMessage('Request declined.');await loadRequests()}});
+ document.querySelectorAll('[data-cancel-request]').forEach(b=>b.onclick=async()=>{const {data,error}=await sb.rpc('te7_cancel_friend_request',{p_request:b.dataset.cancelRequest});if(error)socialMessage(error.message,true);else if(data){socialMessage('Outgoing request cancelled.');await loadRequests()}else socialMessage('Request already handled or unavailable.',true)});
+}
+async function loadInvites(){
+ const {data,error}=await sb.from('te7_room_invites').select('id,sender_id,room_id').eq('receiver_id',user.id).eq('status','pending');if(error)throw error;
+ const invites=data||[],people=await profiles(invites.map(x=>x.sender_id));
+ $('roomInvites').innerHTML=invites.map(i=>'<div class="list"><span>Room invite from '+esc(people.find(p=>p.user_id===i.sender_id)?.display_name||'Friend')+'</span><span><button data-room-invite="'+i.id+'">Join room</button> <button class="secondary" data-room-decline="'+i.id+'">Decline</button></span></div>').join('');
+ document.querySelectorAll('[data-room-invite]').forEach(b=>b.onclick=async()=>{const {data,error}=await sb.rpc('te7_accept_room_invite',{p_invite:b.dataset.roomInvite,p_role:$('myRole').value});if(error)socialMessage(error.message,true);else{await enterRoom(data);socialMessage('Room invite accepted.')}});
+ document.querySelectorAll('[data-room-decline]').forEach(b=>b.onclick=async()=>{const {error}=await sb.rpc('te7_decline_room_invite',{p_invite:b.dataset.roomDecline});if(error)socialMessage(error.message,true);else{socialMessage('Room invite declined.');await loadInvites()}});
+}
+async function loadBlocks(){
+ const {data,error}=await sb.from('te7_blocks').select('blocked_id').eq('blocker_id',user.id);if(error)throw error;
+ const rows=data||[],people=await profiles(rows.map(x=>x.blocked_id));
+ $('blocked').innerHTML=rows.map(x=>{const p=people.find(y=>y.user_id===x.blocked_id);return '<div class="list"><span>Blocked: '+esc(p?.display_name||'Player')+' · UID '+(p?.player_uid||'')+'</span><button class="secondary" data-unblock="'+x.blocked_id+'">Unblock</button></div>'}).join('');
+ document.querySelectorAll('[data-unblock]').forEach(b=>b.onclick=()=>unblockPlayer(b.dataset.unblock));
+}
+async function loadSocial(){try{await Promise.all([loadFriends(),loadRequests(),loadInvites(),loadBlocks()])}catch(e){socialMessage('Social data could not load: '+(e?.message||e),true)}}
+async function removeFriend(playerId){if(!confirm('Remove this player from your friends?'))return;const {data,error}=await sb.rpc('te7_remove_friend',{p_friend:playerId});if(error)socialMessage(error.message,true);else{socialMessage(data?'Friend removed.':'Friendship was already removed.');await loadSocial()}}
+async function blockPlayer(playerId){if(!confirm('Block this player? Their pending requests and room invites will be removed.'))return;const {error}=await sb.rpc('te7_block_player',{p_player:playerId});if(error)socialMessage(error.message,true);else{socialMessage('Player blocked.');await loadSocial()}}
+async function unblockPlayer(playerId){const {data,error}=await sb.rpc('te7_unblock_player',{p_player:playerId});if(error)socialMessage(error.message,true);else{socialMessage(data?'Player unblocked.':'Player was not blocked.');await loadSocial()}}
+async function reportPlayer(playerId){
+ const categories=['harassment','cheating','spam','inappropriate_name','other'];
+ const choice=prompt('Report category number:\\n1 Harassment\\n2 Cheating\\n3 Spam\\n4 Inappropriate name\\n5 Other');if(choice===null)return;
+ const n=Number(choice)-1;if(!Number.isInteger(n)||n<0||n>=categories.length){socialMessage('Choose a valid report category.',true);return}
+ const details=prompt('Optional details (maximum 500 characters):')||'';if(details.length>500){socialMessage('Report details are too long.',true);return}
+ const {error}=await sb.rpc('te7_report_player',{p_player:playerId,p_category:categories[n],p_details:details});if(error)socialMessage(error.message,true);else socialMessage('Report submitted. Thank you for helping keep the game safe.');
+}
+$('editProfile').onclick=async()=>{const name=prompt('Choose a display name (1–24 characters):',profile?.display_name||'Player');if(name===null)return;const clean=name.trim();if(!clean||clean.length>24){socialMessage('Display name must be 1–24 characters.',true);return}const {data,error}=await sb.from('te7_profiles').update({display_name:clean}).eq('user_id',user.id).select('display_name').single();if(error)socialMessage(error.message,true);else{profile.display_name=data.display_name;$('who').textContent=data.display_name;socialMessage('Profile name updated.');await loadSocial()}}
+async function initSession(session){
+ user=session?.user||null;if(!user){profile=null;authView();return}
+ try{
+  const {data,error}=await sb.rpc('te7_ensure_profile',{p_display_name:user.user_metadata?.display_name||'Player'});if(error)throw error;
+  profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;
+  await sb.from('te7_profiles').update({last_seen_at:new Date().toISOString()}).eq('user_id',user.id);
+  lobbyView();await loadSocial();await subscribeGlobalPresence();
+  const {data:restore,error:restoreError}=await sb.rpc('te7_reconnect_room');
+  if(restoreError)socialMessage('Room reconnect check unavailable: '+restoreError.message,true);
+  else if(restore?.room_id){await enterRoom(restore);socialMessage('Previous room session restored.')}
+ }catch(e){status('Profile error: '+e.message,true)}
+}
+$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,app_id:'tiyan-eclipse'}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
 $('signin').onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)status(error.message,true);else await initSession(data.session)};
-$('signout').onclick=async()=>{if(roomChannel)await sb.removeChannel(roomChannel);if(presenceChannel)await sb.removeChannel(presenceChannel);await sb.auth.signOut();user=null;profile=null;currentRoom=null;authView()};
-sb.auth.onAuthStateChange((_event,session)=>{if(!session){user=null;profile=null;authView()}else if(!user||user.id!==session.user.id)setTimeout(()=>initSession(session),0)});
-$('findFriend').onclick=async()=>{const n=$('findUid').value.trim();if(!/^\d{12}$/.test(n)){$('searchResult').textContent='12-digit UID enter karo.';return}const {data,error}=await sb.from('te7_profiles').select('user_id,player_uid,display_name').eq('player_uid',Number(n)).maybeSingle();if(error||!data){$('searchResult').textContent='Player nahi mila.';return}if(data.user_id===user.id){$('searchResult').textContent='Ye tumhara khud ka UID hai.';return}const {error:e}=await sb.from('te7_friend_requests').insert({sender_id:user.id,receiver_id:data.user_id});$('searchResult').textContent=e?(e.code==='23505'?'Request pehle se bheji hai.':e.message):'Request sent to '+data.display_name};
-$('solo').onclick=()=>{currentRoom=null;window.TE7StartSolo?.();$('menu').style.display='none'};$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
+$('signout').onclick=async()=>{
+  if(currentRoom)await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
+  await teardownRoomChannels();
+  if(globalPresence)await sb.removeChannel(globalPresence);
+  globalPresence=null;await sb.auth.signOut();user=null;profile=null;currentRoom=null;authView()
+};
+sb.auth.onAuthStateChange((_event,session)=>{
+ if(!session){
+  void teardownRoomChannels();
+  if(globalPresence){const channel=globalPresence;globalPresence=null;void sb.removeChannel(channel)}
+  user=null;profile=null;currentRoom=null;authView();
+ }else if(!user||user.id!==session.user.id)setTimeout(()=>initSession(session),0);
+});
+let lastSearchedPlayer=null;
+$('findFriend').onclick=async()=>{
+ const uid=$('findUid').value.trim();
+ if(!/^\d{12}$/.test(uid)){socialMessage('Enter a valid 12-digit UID.',true);return}
+ const {data:player,error:lookupError}=await sb.from('te7_profiles').select('user_id,player_uid,display_name').eq('player_uid',Number(uid)).maybeSingle();
+ if(lookupError||!player){lastSearchedPlayer=null;socialMessage('Player not found.',true);return}
+ if(player.user_id===user.id){lastSearchedPlayer=null;socialMessage('That is your own UID.',true);return}
+ lastSearchedPlayer=player;
+ $('searchResult').innerHTML='Found '+esc(player.display_name)+' · UID '+player.player_uid+
+  ' <button id="searchAddFriend">Add friend</button> <button class="secondary" id="searchBlock">Block</button> <button class="secondary" id="searchReport">Report</button>';
+ $('searchAddFriend').onclick=async()=>{const {error}=await sb.rpc('te7_send_friend_request',{p_player:player.user_id});if(error)socialMessage(error.message,true);else{socialMessage('Friend request sent.');await loadRequests()}};
+ $('searchBlock').onclick=()=>blockPlayer(player.user_id);
+ $('searchReport').onclick=()=>reportPlayer(player.user_id);
+};
+$('solo').onclick=async()=>{
+ if(currentRoom&&user){
+  const {error}=await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
+  if(error){socialMessage(error.message,true);return}
+ }
+ await teardownRoomChannels();currentRoom=null;roomMembers=[];gameStarted=false;
+ $('roomBox').classList.add('hidden');window.TE7StartSolo?.();$('menu').style.display='none';
+ socialMessage('Switched to solo play.');
+};$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
 $('duo').onclick=()=>{window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
 $('squad').onclick=()=>{window.roomMode='squad';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Multiplayer Squad · max 8'};
-async function enterRoom(r){currentRoom={id:r.room_id||r.id,room_code:r.room_code,mode:r.mode};gameStarted=false;$('roomBox').classList.remove('hidden');$('roomCode').textContent=currentRoom.room_code;$('roomInfo').textContent=currentRoom.mode==='squad'?'Squad · max 8':'Two Player · max 2';await refreshRoom();subscribeRoom()}
-$('createRoom').onclick=async()=>{const mode=window.roomMode||'duo';const {data,error}=await sb.rpc('te7_create_room',{p_mode:mode,p_role:$('myRole').value});if(error)alert(error.message);else await enterRoom(data)};
-$('joinRoom').onclick=async()=>{const code=$('joinCode').value.trim().toUpperCase();if(code.length!==6){alert('6-character room code enter karo.');return}const {data,error}=await sb.rpc('te7_join_room',{p_code:code,p_role:$('myRole').value});if(error)alert(error.message);else await enterRoom(data)};
-async function refreshRoom(){if(!currentRoom)return;const {data,error}=await sb.from('te7_room_members').select('user_id,player_role,is_ready').eq('room_id',currentRoom.id);if(error){$('roomInfo').textContent=error.message;return}roomMembers=data||[];const people=await profiles(roomMembers.map(x=>x.user_id));$('members').innerHTML=roomMembers.map(m=>{const p=people.find(x=>x.user_id===m.user_id);return '<div class="list"><span>'+esc(p?.display_name||'Player')+' · '+m.player_role.toUpperCase()+'</span><span>'+(m.is_ready?'READY':'NOT READY')+'</span></div>'}).join('');window.TE7UpdateMembers(roomMembers);const me=roomMembers.find(x=>x.user_id===user.id);if(me){$('myRole').value=me.player_role;$('readyBtn').textContent=me.is_ready?'CANCEL READY':'I\'M READY'}const {data:room}=await sb.from('te7_rooms').select('host_id,status').eq('id',currentRoom.id).single();$('startRoom').classList.toggle('hidden',room?.host_id!==user.id||room?.status!=='waiting');$('inviteFriends').innerHTML=friendsData.map(f=>'<button class="secondary" data-send-invite="'+f.user_id+'">Invite '+esc(f.display_name)+'</button>').join('');document.querySelectorAll('[data-send-invite]').forEach(b=>b.onclick=()=>sendInvite(b.dataset.sendInvite));if(room?.status==='playing')await launchOnline()}
-async function sendInvite(friendId){if(!currentRoom){alert('Pehle room create ya join karo.');return}const {error}=await sb.rpc('te7_send_room_invite',{p_room:currentRoom.id,p_friend:friendId});alert(error?error.message:'Friend ko room invite bhej diya.') }
-$('myRole').onchange=async()=>{if(!currentRoom)return;const {error}=await sb.from('te7_room_members').update({player_role:$('myRole').value,is_ready:false}).eq('room_id',currentRoom.id).eq('user_id',user.id);if(error)alert(error.message);else refreshRoom()};$('readyBtn').onclick=async()=>{const me=roomMembers.find(x=>x.user_id===user.id);const {error}=await sb.from('te7_room_members').update({is_ready:!me?.is_ready}).eq('room_id',currentRoom.id).eq('user_id',user.id);if(error)alert(error.message);else refreshRoom()};
-$('startRoom').onclick=async()=>{const {error}=await sb.rpc('te7_start_room',{p_room:currentRoom.id});if(error)alert(error.message);else await launchOnline()};
-$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(currentRoom.room_code);$('status').textContent='Room code copied: '+currentRoom.room_code}catch{$('status').textContent='Room code: '+currentRoom.room_code}};
-async function launchOnline(){if(gameStarted||!currentRoom)return;const [{data:me,error:e1},{data:members,error:e2},{data:gs,error:e3}]=await Promise.all([sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id).eq('user_id',user.id).single(),sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id),sb.from('te7_game_state').select('state').eq('room_id',currentRoom.id).single()]);if(e1||e2||e3){alert((e1||e2||e3).message);return}gameStarted=true;const {data:states}=await sb.from('te7_player_states').select('*').eq('room_id',currentRoom.id);(states||[]).forEach(window.TE7SetRemote);window.TE7StartOnline({role:me.player_role,roomId:currentRoom.id,userId:user.id,members,code:currentRoom.room_code,startedAt:gs.state.started_at,send:async s=>{if(s.finished){const {error}=await sb.rpc('te7_finish_room',{p_room:currentRoom.id,p_result:s.result});if(error)console.warn('round finish:',error.message);return}const {error}=await sb.from('te7_player_states').upsert({room_id:currentRoom.id,user_id:user.id,x:s.x,z:s.z,energy:s.energy,player_role:s.role,updated_at:new Date().toISOString()});if(error)console.warn('position sync:',error.message)}})}
-function subscribeGlobalPresence(){if(globalPresence)sb.removeChannel(globalPresence);globalPresence=sb.channel('te7-global-presence',{config:{presence:{key:user.id}}}).on('presence',{event:'sync'},()=>{onlineUsers=new Set(Object.keys(globalPresence.presenceState()));loadFriends()}).subscribe(async s=>{if(s==='SUBSCRIBED')await globalPresence.track({uid:profile.player_uid,name:profile.display_name,online_at:new Date().toISOString()})})}
-function subscribeRoom(){if(roomChannel)sb.removeChannel(roomChannel);if(presenceChannel)sb.removeChannel(presenceChannel);const id=currentRoom.id;roomChannel=sb.channel('te7-room-'+id).on('postgres_changes',{event:'*',schema:'public',table:'te7_room_members',filter:'room_id=eq.'+id},refreshRoom).on('postgres_changes',{event:'*',schema:'public',table:'te7_rooms',filter:'id=eq.'+id},refreshRoom).on('postgres_changes',{event:'*',schema:'public',table:'te7_player_states',filter:'room_id=eq.'+id},p=>{if(p.new?.user_id!==user.id)window.TE7SetRemote(p.new)}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'te7_game_state',filter:'room_id=eq.'+id},p=>{if(p.new?.state?.phase==='playing')launchOnline();if(p.new?.state?.phase==='finished'){gameStarted=false;window.TE7EndOnline(p.new.state);refreshRoom()}}).subscribe();presenceChannel=sb.channel('te7-presence-'+id,{config:{presence:{key:user.id}}}).on('presence',{event:'sync'},()=>{}).subscribe(async s=>{if(s==='SUBSCRIBED')await presenceChannel.track({uid:profile.player_uid,name:profile.display_name,online_at:new Date().toISOString()})})}
+async function teardownRoomChannels(){const channels=[roomChannel,presenceChannel].filter(Boolean);roomChannel=null;presenceChannel=null;if(channels.length)await Promise.all(channels.map(ch=>sb.removeChannel(ch)))}
+async function leaveRoomLocal(message='Returned to lobby'){await teardownRoomChannels();currentRoom=null;roomMembers=[];gameStarted=false;$('roomBox').classList.add('hidden');window.TE7EndOnline?.({result:message});socialMessage(message)}
+async function enterRoom(r){currentRoom={id:r.room_id||r.id,room_code:r.room_code,mode:r.mode};gameStarted=false;$('roomBox').classList.remove('hidden');$('roomCode').textContent=currentRoom.room_code;await refreshRoom();await subscribeRoom()}
+$('createRoom').onclick=async()=>{const mode=window.roomMode||'duo';$('roomInfo').textContent='Creating room…';const {data,error}=await sb.rpc('te7_create_room',{p_mode:mode,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage('Room created. Share the room code with friends.')};
+$('joinRoom').onclick=async()=>{const code=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){socialMessage('Enter a valid 6-character room code.',true);return}const {data,error}=await sb.rpc('te7_join_room',{p_code:code,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage(data.already_joined?'Reconnected to your room.':'Joined room.')};
+async function refreshRoom(){
+ if(!currentRoom||!user)return;const id=currentRoom.id;
+ const [{data:members,error:me},{data:room,error:re}]=await Promise.all([
+  sb.from('te7_room_members').select('user_id,player_role,is_ready,joined_at').eq('room_id',id).order('joined_at'),
+  sb.from('te7_rooms').select('host_id,status,max_players,expires_at').eq('id',id).maybeSingle()
+ ]);
+ if(me||re){$('roomInfo').textContent=(me||re).message;return}
+ if(!room||room.status==='closed'){await leaveRoomLocal('Room closed or expired. Returned to lobby.');return}
+ roomMembers=members||[];const my=roomMembers.find(x=>x.user_id===user.id);
+ if(!my){await leaveRoomLocal('You are no longer a member of this room.');return}
+ const people=await profiles(roomMembers.map(x=>x.user_id));
+ $('members').innerHTML=roomMembers.map(m=>{const p=people.find(x=>x.user_id===m.user_id);return '<div class="list"><span>'+esc(p?.display_name||'Player')+' · '+m.player_role.toUpperCase()+(m.user_id===room.host_id?' · HOST':'')+'</span><span>'+(m.is_ready?'READY':'NOT READY')+'</span></div>'}).join('');
+ window.TE7UpdateMembers(roomMembers);$('myRole').value=my.player_role;$('readyBtn').textContent=my.is_ready?'CANCEL READY':"I'M READY";
+ $('roomInfo').textContent=(currentRoom.mode==='squad'?'SQUAD':'DUO')+' · '+room.status.toUpperCase()+' · '+roomMembers.length+'/'+room.max_players+' PLAYERS'+(room.expires_at&&room.status==='waiting'?' · expires '+new Date(room.expires_at).toLocaleTimeString():'');
+ $('startRoom').classList.toggle('hidden',room.host_id!==user.id||room.status!=='waiting'||roomMembers.length<2);$('readyBtn').disabled=room.status!=='waiting';$('myRole').disabled=room.status!=='waiting';
+ $('inviteFriends').innerHTML=friendsData.map(f=>'<button class="secondary" data-send-invite="'+f.user_id+'">Invite '+esc(f.display_name)+'</button>').join('');
+ document.querySelectorAll('[data-send-invite]').forEach(b=>b.onclick=()=>sendInvite(b.dataset.sendInvite));
+ if(room.status==='playing')await launchOnline();
+}
+async function sendInvite(friendId){if(!currentRoom){socialMessage('Create or join a room first.',true);return}const {error}=await sb.rpc('te7_send_room_invite',{p_room:currentRoom.id,p_friend:friendId});if(error)socialMessage(error.message,true);else socialMessage('Room invitation sent.')}
+$('myRole').onchange=async()=>{if(!currentRoom)return;const {error}=await sb.rpc('te7_set_room_member_state',{p_room:currentRoom.id,p_role:$('myRole').value,p_ready:false});if(error)socialMessage(error.message,true);else await refreshRoom()};
+$('readyBtn').onclick=async()=>{const me=roomMembers.find(x=>x.user_id===user.id);if(!me||!currentRoom)return;const {error}=await sb.rpc('te7_set_room_member_state',{p_room:currentRoom.id,p_role:me.player_role,p_ready:!me.is_ready});if(error)socialMessage(error.message,true);else await refreshRoom()};
+$('startRoom').onclick=async()=>{if(!currentRoom)return;const {error}=await sb.rpc('te7_start_room',{p_room:currentRoom.id});if(error)socialMessage(error.message,true);else{socialMessage('Match starting…');await launchOnline()}};
+$('leaveRoom').onclick=async()=>{if(!currentRoom)return;if(!confirm('Leave this room? Your membership and player state will be removed.'))return;const id=currentRoom.id;const {data,error}=await sb.rpc('te7_leave_room',{p_room:id});if(error){socialMessage(error.message,true);return}await leaveRoomLocal(data?.closed?'Room closed because it became empty.':'You left the room.');await loadSocial()};
+$('copyCode').onclick=async()=>{if(!currentRoom)return;try{await navigator.clipboard.writeText(currentRoom.room_code);socialMessage('Room code copied: '+currentRoom.room_code)}catch{socialMessage('Room code: '+currentRoom.room_code)}};
+
+async function launchOnline(){if(gameStarted||!currentRoom)return;const [{data:me,error:e1},{data:members,error:e2},{data:gs,error:e3}]=await Promise.all([sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id).eq('user_id',user.id).single(),sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id),sb.from('te7_game_state').select('state').eq('room_id',currentRoom.id).single()]);if(e1||e2||e3){alert((e1||e2||e3).message);return}gameStarted=true;const {data:states}=await sb.from('te7_player_states').select('*').eq('room_id',currentRoom.id);(states||[]).forEach(window.TE7SetRemote);window.TE7StartOnline({role:me.player_role,roomId:currentRoom.id,userId:user.id,members,code:currentRoom.room_code,startedAt:gs.state.started_at,send:async s=>{if(actionBusy)return;actionBusy=true;try{const {data,error}=await sb.functions.invoke('te7-game-action',{body:{room_id:currentRoom.id,x:s.x,z:s.z,sprint:s.sprint}});if(error)throw error;if(data&&Number.isFinite(data.x)&&Number.isFinite(data.z)){const self=models.get(user.id);if(self){self.position.x=data.x;self.position.z=data.z}energy=Number.isFinite(data.energy)?data.energy:energy;$('energy').style.width=energy+'%'}}catch(e){$('status').textContent='SYNC: '+(e?.message||'connection issue')}finally{actionBusy=false}}})}
+async function subscribeGlobalPresence(){
+ if(!user||!profile)return;const old=globalPresence;globalPresence=null;if(old)await sb.removeChannel(old);
+ const channel=sb.channel('te7-global-presence',{config:{presence:{key:user.id}}});globalPresence=channel;
+ channel.on('presence',{event:'sync'},()=>{if(globalPresence!==channel)return;onlineUsers=new Set(Object.keys(channel.presenceState()));void loadFriends()})
+ .subscribe(async s=>{if(globalPresence!==channel)return;if(s==='SUBSCRIBED')await channel.track({uid:profile.player_uid,name:profile.display_name,online_at:new Date().toISOString()});else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')socialMessage('Presence reconnecting…',true)});
+}
+async function subscribeRoom(){
+ if(!currentRoom||!user)return;await teardownRoomChannels();const id=currentRoom.id;
+ const room=sb.channel('te7-room-'+id)
+ .on('postgres_changes',{event:'*',schema:'public',table:'te7_room_members',filter:'room_id=eq.'+id},()=>{void refreshRoom()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'te7_rooms',filter:'id=eq.'+id},()=>{void refreshRoom()})
+ .on('postgres_changes',{event:'*',schema:'public',table:'te7_player_states',filter:'room_id=eq.'+id},p=>{if(p.new?.user_id&&p.new.user_id!==user.id)window.TE7SetRemote(p.new)})
+ .on('postgres_changes',{event:'UPDATE',schema:'public',table:'te7_game_state',filter:'room_id=eq.'+id},p=>{if(p.new?.state?.phase==='playing')void launchOnline();if(p.new?.state?.phase==='finished'){gameStarted=false;window.TE7EndOnline(p.new.state);void refreshRoom()}});
+ roomChannel=room;room.subscribe(s=>{if(s==='SUBSCRIBED')socialMessage('Room realtime connected.');else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')socialMessage('Room connection interrupted. Reconnecting…',true)});
+ const presence=sb.channel('te7-presence-'+id,{config:{presence:{key:user.id}}}).on('presence',{event:'sync'},()=>{});presenceChannel=presence;
+ presence.subscribe(async s=>{if(presenceChannel!==presence)return;if(s==='SUBSCRIBED')await presence.track({uid:profile.player_uid,name:profile.display_name,online_at:new Date().toISOString()})});
+}
+async function recoverConnection(){
+ if(!user)return;const {data:{session}}=await sb.auth.getSession();if(!session?.user||session.user.id!==user.id)return;
+ try{await subscribeGlobalPresence();if(currentRoom){await refreshRoom();if(currentRoom)await subscribeRoom()}}
+ catch(e){socialMessage('Reconnect failed: '+(e?.message||e),true)}
+}
+window.addEventListener('online',()=>{socialMessage('Network restored. Syncing…');void recoverConnection()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void recoverConnection()});
+
 const {data:{session}}=await sb.auth.getSession();if(session?.user)await initSession(session);else authView();
 </script></body></html>

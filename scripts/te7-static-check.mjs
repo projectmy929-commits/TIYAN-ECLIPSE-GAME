@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = process.cwd();
+const htmlFiles = ["index.html", "runner-vs-hunter.html"];
+const required = [
+  "te7_send_friend_request", "te7_accept_friend_request", "te7_decline_friend_request",
+  "te7_cancel_friend_request", "te7_remove_friend", "te7_block_player", "te7_unblock_player",
+  "te7_report_player", "te7_send_room_invite", "te7_accept_room_invite",
+  "te7_decline_room_invite", "te7_create_room", "te7_join_room", "te7_leave_room",
+  "te7_reconnect_room", "te7_ensure_profile", "app_id:'tiyan-eclipse'", "te7-game-action", "recoverConnection", "orientationchange", "padPointer"
+];
+
+function checkInlineScripts(file, html) {
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length > 0, file + ": no script tags found");
+  let checked = 0;
+  for (let i = 0; i < scripts.length; i++) {
+    const attrs = scripts[i][1], body = scripts[i][2];
+    if (!body.trim()) continue;
+    const isModule = /\btype\s*=\s*["']module["']/i.test(attrs);
+    const tempFile = path.join(os.tmpdir(), "te7-" + process.pid + "-" + i + (isModule ? ".mjs" : ".cjs"));
+    try {
+      fs.writeFileSync(tempFile, body, "utf8");
+      const result = spawnSync(process.execPath, ["--check", tempFile], { encoding: "utf8" });
+      assert.equal(result.status, 0, file + " script " + (i + 1) + " failed syntax check:\n" + (result.stderr || result.stdout));
+      checked++;
+    } finally {
+      try { fs.unlinkSync(tempFile); } catch {}
+    }
+  }
+  assert.ok(checked > 0, file + ": no inline scripts checked");
+  return checked;
+}
+
+for (const file of htmlFiles) {
+  const html = fs.readFileSync(path.join(root, file), "utf8");
+  const checked = checkInlineScripts(file, html);
+  for (const marker of required) assert.ok(html.includes(marker), file + ": missing integration " + marker);
+  assert.ok(!html.includes(".from('te7_friend_requests').insert"), file + ": direct friend request insert");
+  assert.ok(html.includes("sb.rpc('te7_ensure_profile'"), file + ": app-scoped profile bootstrap missing");
+  assert.ok(html.includes("sb.functions.invoke('te7-game-action'"), file + ": server-authoritative movement endpoint missing");
+  assert.ok(!html.includes(".from('te7_player_states').upsert"), file + ": direct client movement write");
+  assert.ok(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), file + ": service-role key marker in client");
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]);
+  const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
+  assert.deepEqual(duplicates, [], file + ": duplicate DOM IDs");
+  console.log("PASS " + file + ": " + checked + " inline scripts, integration markers, unique IDs, no client service key");
+}
+
+const migrations = [
+  "supabase/migrations/20261230120000_te7_server_authoritative_actions.sql",
+  "supabase/migrations/20261230143000_te7_social_room_lifecycle.sql",
+  "supabase/migrations/20261230150000_te7_auth_profile_isolation.sql"
+];
+for (const file of migrations) {
+  const sql = fs.readFileSync(path.join(root, file), "utf8");
+  const publicRefs = [...sql.matchAll(/\bpublic\.([a-zA-Z_][a-zA-Z0-9_]*)/g)].map((m) => m[1]);
+  const nonTe7 = [...new Set(publicRefs.filter((name) => !name.startsWith("te7_")))];
+  assert.deepEqual(nonTe7, [], file + ": public references outside te7_ namespace");
+  assert.match(sql, /security\s+definer/i, file + ": expected SECURITY DEFINER routines");
+  assert.match(sql, /search_path/i, file + ": pinned search_path declarations");
+  const definerHeaders = [...sql.matchAll(/create or replace function[\s\S]*?security definer[\s\S]*?as \$function\$/gi)];
+  for (const header of definerHeaders) {
+    assert.match(header[0], /set search_path/i, file + ": SECURITY DEFINER routine without a pinned search_path");
+  }
+  if (file.includes("auth_profile_isolation")) {
+    assert.match(sql, /raw_user_meta_data\s*->>\s*'app_id'/i, file + ": auth app marker missing");
+    assert.match(sql, /create or replace function public\.te7_ensure_profile/i, file + ": explicit profile bootstrap missing");
+    assert.doesNotMatch(sql, /drop\s+trigger[\s\S]+auth\.users/i, file + ": shared Auth trigger must not be removed");
+  }
+  if (file.includes("social_room_lifecycle")) {
+    const phase2Objects = [
+      "public.te7_blocks", "public.te7_player_reports", "public.te7_match_history",
+      "public.te7_match_participants", "public.te7_player_achievements",
+      "public.te7_room_objectives", "public.te7_room_team_scores",
+      "public.te7_seasons", "public.te7_player_activity", "public.te7_reconnect_room"
+    ];
+    for (const objectName of phase2Objects) {
+      assert.ok(sql.includes(objectName), file + ": missing Phase 2 object " + objectName);
+    }
+    assert.match(sql, /cron\.schedule/i, file + ": scheduled room expiry job missing");
+  }
+  console.log("PASS " + file + ": TE7-only public references and security markers (structural check only; not SQL execution)");
+}

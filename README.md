@@ -19,7 +19,7 @@ Android-friendly Three.js chase game with three modes:
 
 ## Backend and safety
 
-The online game uses the existing Supabase project **Mechanical-PAHU-Hub** with additive tables prefixed `te7_`. Existing PAHU tables and rows were not changed.
+The online game uses the existing Supabase project **Mechanical-PAHU-Hub** with additive `te7_`-prefixed tables. These tables remain in the shared `public` schema, so the boundary is a logical namespace—not a separate database/schema. The feature-branch migration `20261230150000_te7_auth_profile_isolation.sql` scopes automatic profile creation to TIYAN signups and adds an explicit profile bootstrap for users who sign into the game. That migration is not yet applied to the live project. No PAHU table or row was modified during the audit or branch preparation.
 
 The frontend uses the Supabase publishable key. No service-role key or database password is stored in this repository.
 
