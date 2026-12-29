@@ -11,7 +11,7 @@ const required = [
   "te7_cancel_friend_request", "te7_remove_friend", "te7_block_player", "te7_unblock_player",
   "te7_report_player", "te7_send_room_invite", "te7_accept_room_invite",
   "te7_decline_room_invite", "te7_create_room", "te7_join_room", "te7_leave_room",
-  "te7_reconnect_room", "recoverConnection", "orientationchange", "padPointer"
+  "te7_reconnect_room", "te7_ensure_profile", "app_id:'tiyan-eclipse'", "te7-game-action", "recoverConnection", "orientationchange", "padPointer"
 ];
 
 function checkInlineScripts(file, html) {
@@ -41,6 +41,9 @@ for (const file of htmlFiles) {
   const checked = checkInlineScripts(file, html);
   for (const marker of required) assert.ok(html.includes(marker), file + ": missing integration " + marker);
   assert.ok(!html.includes(".from('te7_friend_requests').insert"), file + ": direct friend request insert");
+  assert.ok(html.includes("sb.rpc('te7_ensure_profile'"), file + ": app-scoped profile bootstrap missing");
+  assert.ok(html.includes("sb.functions.invoke('te7-game-action'"), file + ": server-authoritative movement endpoint missing");
+  assert.ok(!html.includes(".from('te7_player_states').upsert"), file + ": direct client movement write");
   assert.ok(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), file + ": service-role key marker in client");
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]);
   const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
@@ -50,7 +53,8 @@ for (const file of htmlFiles) {
 
 const migrations = [
   "supabase/migrations/20261230120000_te7_server_authoritative_actions.sql",
-  "supabase/migrations/20261230143000_te7_social_room_lifecycle.sql"
+  "supabase/migrations/20261230143000_te7_social_room_lifecycle.sql",
+  "supabase/migrations/20261230150000_te7_auth_profile_isolation.sql"
 ];
 for (const file of migrations) {
   const sql = fs.readFileSync(path.join(root, file), "utf8");
@@ -62,6 +66,11 @@ for (const file of migrations) {
   const definerHeaders = [...sql.matchAll(/create or replace function[\s\S]*?security definer[\s\S]*?as \$function\$/gi)];
   for (const header of definerHeaders) {
     assert.match(header[0], /set search_path/i, file + ": SECURITY DEFINER routine without a pinned search_path");
+  }
+  if (file.includes("auth_profile_isolation")) {
+    assert.match(sql, /raw_user_meta_data\s*->>\s*'app_id'/i, file + ": auth app marker missing");
+    assert.match(sql, /create or replace function public\.te7_ensure_profile/i, file + ": explicit profile bootstrap missing");
+    assert.doesNotMatch(sql, /drop\s+trigger[\s\S]+auth\.users/i, file + ": shared Auth trigger must not be removed");
   }
   if (file.includes("social_room_lifecycle")) {
     const phase2Objects = [
