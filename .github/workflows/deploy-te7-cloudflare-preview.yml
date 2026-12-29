@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   deploy-preview:
-    if: github.ref == 'refs/heads/te7/multiplayer-audit-hardening'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -31,10 +31,10 @@ jobs:
       WORKER_NAME: tiyan-eclipse-room-transport-preview
       PAGES_PROJECT_NAME: tiyan-eclipse-game-preview
     steps:
-      - name: Checkout selected feature branch
+      - name: Checkout main branch
         uses: actions/checkout@v4
         with:
-          ref: te7/multiplayer-audit-hardening
+          ref: main
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
