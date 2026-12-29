@@ -17,14 +17,17 @@ The live project was inspected read-only. Existing TE7 tables at audit time:
 - `te7_rooms`, `te7_room_members`, `te7_room_invites`
 - `te7_game_state`, `te7_player_states`
 
-All eight existing tables had RLS enabled. Their row counts were zero during the audit, and the Supabase Auth user count was zero. The UID sequence was configured for 12-digit values. An Auth insert trigger creates a TE7 profile. Existing room constraints support duo (2 players) and squad (up to 8 players). Relevant TE7 tables were included in Realtime publication.
+All eight existing tables had RLS enabled. Their row counts were zero during the audit, and the Supabase Auth user count was zero. The UID sequence was configured for 12-digit values. The existing Auth insert trigger currently creates a TE7 profile for every new account in the shared Supabase Auth instance. That is a cross-app side effect. The new branch migration `20261230150000_te7_auth_profile_isolation.sql` restricts automatic profile creation to signups tagged `app_id='tiyan-eclipse'` and adds `te7_ensure_profile()` for a person who explicitly signs into TIYAN-ECLIPSE with an existing Auth account. Until that migration is applied, the live trigger remains unscoped. Existing room constraints support duo (2 players) and squad (up to 8 players). Relevant TE7 tables were included in Realtime publication.
 
-The production migration history contains the TE7 core migrations through `20261229190117_te7_online_round_finish_and_role_swap`. Neither feature-branch migration below is present in production migration history:
+The TE7 tables currently share the Supabase `public` schema with PAHU tables and use a `te7_` namespace. This is logical namespace separation, not a physically separate PostgreSQL schema or project; do not describe it as hard database-level isolation.
+
+The production migration history contains the TE7 core migrations through `20261229190117_te7_online_round_finish_and_role_swap`. The following feature-branch migrations are not present in production migration history:
 
 - `20261230120000_te7_server_authoritative_actions.sql`
 - `20261230143000_te7_social_room_lifecycle.sql`
+- `20261230150000_te7_auth_profile_isolation.sql`
 
-No SQL migration or production table change was applied during this phase.
+No SQL migration or production table change was applied during this phase. The Auth profile-isolation migration is source-only until it is validated in a disposable database and deployed with approval.
 
 ## 2. Phase 2 implementation on the feature branch
 
@@ -123,8 +126,9 @@ The game remains HTML/Three.js rather than a native Android APK. These changes h
 - `supabase/functions/te7-game-action/index.ts` — Phase 1 JWT-protected server action already on this branch
 - `supabase/migrations/20261230120000_te7_server_authoritative_actions.sql`
 - `supabase/migrations/20261230143000_te7_social_room_lifecycle.sql`
+- `supabase/migrations/20261230150000_te7_auth_profile_isolation.sql`
 
-All new public database references in the two migrations use the `te7_` namespace. Both migrations remain files on the feature branch only.
+All new public database references in the three migrations use the `te7_` namespace. The migrations remain files on the feature branch only.
 
 ## 6. Test evidence
 
@@ -162,7 +166,7 @@ No isolated Supabase database was available for applying and rolling back the mi
 ## 7. Known limitations and release blockers
 
 1. **Production migration not applied.** Branch frontend depends on the new RPCs and `expires_at`; deploying HTML without the matching database migration will cause missing-RPC/column failures. Deploy frontend and migrations as one controlled release.
-2. **No isolated SQL validation.** Function syntax, migration ordering, catalog grants, policies and cron creation still need a disposable test database.
+2. **No isolated SQL validation.** Function syntax, migration ordering, catalog grants, policies and cron creation still need a disposable test database. The Auth profile-isolation migration is also source-only.
 3. **No real accounts/devices.** Production currently had zero Auth users during inspection; no end-to-end or two-device evidence exists.
 4. **Disconnect grace policy missing.** A hard network loss keeps room membership for reconnect; no heartbeat expiry or automatic stale-member removal is implemented.
 5. **Moderation is basic.** Block/report submissions exist in the branch design; a moderator queue, investigation workflow and admin review UI are not implemented.
