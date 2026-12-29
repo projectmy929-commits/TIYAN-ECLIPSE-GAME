@@ -149,7 +149,15 @@ $('findFriend').onclick=async()=>{
  $('searchBlock').onclick=()=>blockPlayer(player.user_id);
  $('searchReport').onclick=()=>reportPlayer(player.user_id);
 };
-$('solo').onclick=()=>{currentRoom=null;window.TE7StartSolo?.();$('menu').style.display='none'};$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
+$('solo').onclick=async()=>{
+ if(currentRoom&&user){
+  const {error}=await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
+  if(error){socialMessage(error.message,true);return}
+ }
+ await teardownRoomChannels();currentRoom=null;roomMembers=[];gameStarted=false;
+ $('roomBox').classList.add('hidden');window.TE7StartSolo?.();$('menu').style.display='none';
+ socialMessage('Switched to solo play.');
+};$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
 $('duo').onclick=()=>{window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
 $('squad').onclick=()=>{window.roomMode='squad';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Multiplayer Squad · max 8'};
 async function teardownRoomChannels(){const channels=[roomChannel,presenceChannel].filter(Boolean);roomChannel=null;presenceChannel=null;if(channels.length)await Promise.all(channels.map(ch=>sb.removeChannel(ch)))}
