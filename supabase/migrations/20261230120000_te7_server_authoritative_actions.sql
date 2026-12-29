@@ -1,9 +1,82 @@
 -- Isolated TIYAN-ECLIPSE multiplayer hardening.
 -- This migration touches only te7_* objects; it does not alter PAHU resources.
 
+-- Authenticated clients must not write authoritative movement or member state directly.
 drop policy if exists te7_player_states_insert_self on public.te7_player_states;
 drop policy if exists te7_player_states_update_self on public.te7_player_states;
+drop policy if exists te7_members_update_self on public.te7_room_members;
+drop policy if exists te7_requests_receiver_update on public.te7_friend_requests;
 
+revoke insert, update on public.te7_player_states from public, anon, authenticated;
+revoke update on public.te7_room_members from public, anon, authenticated;
+revoke update on public.te7_friend_requests from public, anon, authenticated;
+revoke update on public.te7_profiles from public, anon, authenticated;
+grant update(display_name, last_seen_at) on public.te7_profiles to authenticated;
+
+-- Avoid per-row auth.uid() evaluation in the TE7 policies flagged by the linter.
+drop policy if exists te7_requests_read on public.te7_friend_requests;
+create policy te7_requests_read on public.te7_friend_requests
+for select to authenticated
+using (sender_id = (select auth.uid()) or receiver_id = (select auth.uid()));
+
+drop policy if exists te7_requests_send on public.te7_friend_requests;
+create policy te7_requests_send on public.te7_friend_requests
+for insert to authenticated
+with check (
+  sender_id = (select auth.uid())
+  and receiver_id <> (select auth.uid())
+  and status = 'pending'
+);
+
+drop policy if exists te7_friendships_read on public.te7_friendships;
+create policy te7_friendships_read on public.te7_friendships
+for select to authenticated
+using (user_low = (select auth.uid()) or user_high = (select auth.uid()));
+
+drop policy if exists te7_profiles_update_self on public.te7_profiles;
+create policy te7_profiles_update_self on public.te7_profiles
+for update to authenticated
+using (user_id = (select auth.uid()))
+with check (user_id = (select auth.uid()));
+
+create or replace function public.te7_set_room_member_state(
+  p_room uuid,
+  p_role text,
+  p_ready boolean
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_status text;
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  if p_role is null or p_role not in ('runner', 'hunter') then
+    raise exception 'Invalid role';
+  end if;
+
+  select status into v_status
+  from public.te7_rooms
+  where id = p_room
+  for update;
+  if not found or v_status <> 'waiting' then
+    raise exception 'Room is not accepting lobby changes';
+  end if;
+
+  update public.te7_room_members
+  set player_role = p_role, is_ready = coalesce(p_ready, false)
+  where room_id = p_room and user_id = auth.uid();
+  if not found then raise exception 'Room membership required'; end if;
+  return true;
+end;
+$function$;
+
+revoke execute on function public.te7_set_room_member_state(uuid, text, boolean) from public, anon;
+grant execute on function public.te7_set_room_member_state(uuid, text, boolean) to authenticated;
+
+-- Atomic per-player movement validation. Only the server Edge Function can invoke this.
 create or replace function public.te7_apply_player_move(
   p_room uuid,
   p_user uuid,
