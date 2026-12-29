@@ -59,7 +59,7 @@ for (const file of migrations) {
   assert.deepEqual(nonTe7, [], file + ": public references outside te7_ namespace");
   assert.match(sql, /security\s+definer/i, file + ": expected SECURITY DEFINER routines");
   assert.match(sql, /search_path/i, file + ": pinned search_path declarations");
-  const definerHeaders = [...sql.matchAll(/create or replace function[\\s\\S]*?security definer[\\s\\S]*?as \\$function\\$/gi)];
+  const definerHeaders = [...sql.matchAll(/create or replace function[\s\S]*?security definer[\s\S]*?as \$function\$/gi)];
   for (const header of definerHeaders) {
     assert.match(header[0], /set search_path/i, file + ": SECURITY DEFINER routine without a pinned search_path");
   }
@@ -73,7 +73,7 @@ for (const file of migrations) {
     for (const objectName of phase2Objects) {
       assert.ok(sql.includes(objectName), file + ": missing Phase 2 object " + objectName);
     }
-    assert.match(sql, /cron\\.schedule/i, file + ": scheduled room expiry job missing");
+    assert.match(sql, /cron\.schedule/i, file + ": scheduled room expiry job missing");
   }
   console.log("PASS " + file + ": TE7-only public references and security markers (structural check only; not SQL execution)");
 }
