@@ -54,7 +54,8 @@ for (const file of htmlFiles) {
 const migrations = [
   "supabase/migrations/20261230120000_te7_server_authoritative_actions.sql",
   "supabase/migrations/20261230143000_te7_social_room_lifecycle.sql",
-  "supabase/migrations/20261230150000_te7_auth_profile_isolation.sql"
+  "supabase/migrations/20261230150000_te7_auth_profile_isolation.sql",
+  "supabase/migrations/20261230170000_te7_room_block_race_guard.sql"
 ];
 for (const file of migrations) {
   const sql = fs.readFileSync(path.join(root, file), "utf8");
@@ -71,6 +72,15 @@ for (const file of migrations) {
     assert.match(sql, /raw_user_meta_data\s*->>\s*'app_id'/i, file + ": auth app marker missing");
     assert.match(sql, /create or replace function public\.te7_ensure_profile/i, file + ": explicit profile bootstrap missing");
     assert.doesNotMatch(sql, /drop\s+trigger[\s\S]+auth\.users/i, file + ": shared Auth trigger must not be removed");
+  }
+  if (file.includes("room_block_race_guard")) {
+    assert.match(sql, /create or replace function public\\.te7_accept_room_invite/i, file + ": invite acceptance replacement missing");
+    assert.match(sql, /create or replace function public\\.te7_join_room/i, file + ": room-code join replacement missing");
+    assert.match(sql, /join public\\.te7_blocks b/i, file + ": all-member block check missing");
+    assert.match(sql, /pg_advisory_xact_lock[\\s\\S]*?hashtextextended/i, file + ": pair lock serialization missing");
+    assert.match(sql, /v_member_ids[\\s\\S]*?is distinct from[\\s\\S]*?v_current_member_ids/i, file + ": room membership snapshot recheck missing");
+    assert.match(sql, /revoke execute on function public\\.te7_accept_room_invite\\(uuid,text\\) from public, anon/i, file + ": invite RPC public execution not revoked");
+    assert.match(sql, /revoke execute on function public\\.te7_join_room\\(text,text\\) from public, anon/i, file + ": join RPC public execution not revoked");
   }
   if (file.includes("social_room_lifecycle")) {
     const phase2Objects = [
