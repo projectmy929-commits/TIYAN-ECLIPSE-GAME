@@ -110,19 +110,38 @@ async function reportPlayer(playerId){
 $('editProfile').onclick=async()=>{const name=prompt('Choose a display name (1–24 characters):',profile?.display_name||'Player');if(name===null)return;const clean=name.trim();if(!clean||clean.length>24){socialMessage('Display name must be 1–24 characters.',true);return}const {data,error}=await sb.from('te7_profiles').update({display_name:clean}).eq('user_id',user.id).select('display_name').single();if(error)socialMessage(error.message,true);else{profile.display_name=data.display_name;$('who').textContent=data.display_name;socialMessage('Profile name updated.');await loadSocial()}}
 async function initSession(session){
  user=session?.user||null;if(!user){profile=null;authView();return}
- try{const {data,error}=await sb.from('te7_profiles').select('*').eq('user_id',user.id).single();if(error)throw error;profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;await sb.from('te7_profiles').update({last_seen_at:new Date().toISOString()}).eq('user_id',user.id);lobbyView();await loadSocial();await subscribeGlobalPresence()}
- catch(e){status('Profile error: '+e.message,true)}
+ try{
+  const {data,error}=await sb.from('te7_profiles').select('*').eq('user_id',user.id).single();if(error)throw error;
+  profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;
+  await sb.from('te7_profiles').update({last_seen_at:new Date().toISOString()}).eq('user_id',user.id);
+  lobbyView();await loadSocial();await subscribeGlobalPresence();
+  const {data:restore,error:restoreError}=await sb.rpc('te7_reconnect_room');
+  if(restoreError)socialMessage('Room reconnect check unavailable: '+restoreError.message,true);
+  else if(restore?.room_id){await enterRoom(restore);socialMessage('Previous room session restored.')}
+ }catch(e){status('Profile error: '+e.message,true)}
 }
-
 $('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
 $('signin').onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)status(error.message,true);else await initSession(data.session)};
-$('signout').onclick=async()=>{if(roomChannel)await sb.removeChannel(roomChannel);if(presenceChannel)await sb.removeChannel(presenceChannel);await sb.auth.signOut();user=null;profile=null;currentRoom=null;authView()};
+$('signout').onclick=async()=>{
+  if(currentRoom)await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
+  await teardownRoomChannels();
+  if(globalPresence)await sb.removeChannel(globalPresence);
+  globalPresence=null;await sb.auth.signOut();user=null;profile=null;currentRoom=null;authView()
+};
 sb.auth.onAuthStateChange((_event,session)=>{if(!session){user=null;profile=null;authView()}else if(!user||user.id!==session.user.id)setTimeout(()=>initSession(session),0)});
+let lastSearchedPlayer=null;
 $('findFriend').onclick=async()=>{
- const uid=$('findUid').value.trim();if(!/^\d{12}$/.test(uid)){socialMessage('Enter a valid 12-digit UID.',true);return}
+ const uid=$('findUid').value.trim();
+ if(!/^\d{12}$/.test(uid)){socialMessage('Enter a valid 12-digit UID.',true);return}
  const {data:player,error:lookupError}=await sb.from('te7_profiles').select('user_id,player_uid,display_name').eq('player_uid',Number(uid)).maybeSingle();
- if(lookupError||!player){socialMessage('Player not found.',true);return}if(player.user_id===user.id){socialMessage('That is your own UID.',true);return}
- const {error}=await sb.rpc('te7_send_friend_request',{p_player:player.user_id});if(error)socialMessage(error.message,true);else{socialMessage('Friend request sent to '+player.display_name+'.');await loadRequests()}
+ if(lookupError||!player){lastSearchedPlayer=null;socialMessage('Player not found.',true);return}
+ if(player.user_id===user.id){lastSearchedPlayer=null;socialMessage('That is your own UID.',true);return}
+ lastSearchedPlayer=player;
+ $('searchResult').innerHTML='Found '+esc(player.display_name)+' · UID '+player.player_uid+
+  ' <button id="searchAddFriend">Add friend</button> <button class="secondary" id="searchBlock">Block</button> <button class="secondary" id="searchReport">Report</button>';
+ $('searchAddFriend').onclick=async()=>{const {error}=await sb.rpc('te7_send_friend_request',{p_player:player.user_id});if(error)socialMessage(error.message,true);else{socialMessage('Friend request sent.');await loadRequests()}};
+ $('searchBlock').onclick=()=>blockPlayer(player.user_id);
+ $('searchReport').onclick=()=>reportPlayer(player.user_id);
 };
 $('solo').onclick=()=>{currentRoom=null;window.TE7StartSolo?.();$('menu').style.display='none'};$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
 $('duo').onclick=()=>{window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
