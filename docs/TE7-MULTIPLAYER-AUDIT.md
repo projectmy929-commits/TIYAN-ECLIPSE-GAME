@@ -297,3 +297,7 @@ The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket 
 - Movement distance tolerance was reduced from 0.65 to 0.25 world units per accepted packet. This tightens the basic speed check but may require tuning against real Android network jitter; no device latency test has been performed.
 - Both game lobby HTML files now show an **Eclipse Pass — Coming Soon** concept. The core game and all modes remain free in the proposal. The pass is cosmetic-only (outfits, skins, profile frames and seasonal rewards), with no movement, damage or competitive advantage. The UI explicitly says payments are inactive. No billing SDK, payment gateway, subscription table, charge or paid access gate has been added.
 - Static CI assertions now check the subscription prototype is clearly non-operational and that the stricter room snapshot / movement checks remain present.
+
+### Latest follow-up CI — run #88
+
+GitHub Actions pull-request run #88 completed successfully on the follow-up code commit. It includes the updated HTML integration assertions, subscription-prototype non-payment assertions, Worker source syntax and security-marker checks, and structural migration checks. Push run #87 was still in progress at the last status check. These remain static checks only.
