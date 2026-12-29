@@ -1,0 +1,31 @@
+name: TIYAN-ECLIPSE 7 static checks
+
+on:
+  push:
+    branches:
+      - "te7/multiplayer-audit-hardening"
+  pull_request:
+    branches:
+      - "main"
+    paths:
+      - "index.html"
+      - "runner-vs-hunter.html"
+      - "supabase/migrations/**"
+      - "scripts/te7-static-check.mjs"
+      - ".github/workflows/te7-static-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check HTML scripts and integration markers
+        run: node scripts/te7-static-check.mjs
