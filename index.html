@@ -210,8 +210,8 @@ async function connectGameSocket(){
  ws.onopen=()=>{gameSocketRetryAttempt=0;socialMessage('Cloudflare room WebSocket connected.')};
  ws.onmessage=event=>{
   let msg;try{msg=JSON.parse(event.data)}catch{return}
-  if(msg.type==='snapshot'){(msg.players||[]).forEach(window.TE7SetRemote)}
-  else if(msg.type==='state'&&msg.player)window.TE7SetRemote(msg.player);
+  if(msg.type==='snapshot'){remote.clear();(msg.players||[]).forEach(window.TE7SetRemote)}
+  else if(msg.type==='state'&&msg.player){window.TE7SetRemote(msg.player);if(msg.player.user_id===user.id&&Number.isFinite(msg.player.energy)){energy=msg.player.energy;$('energy').style.width=energy+'%'}}
   else if(msg.type==='player_joined'&&msg.player)window.TE7SetRemote(msg.player);
   else if(msg.type==='player_disconnected'){remote.delete(msg.user_id)}
   else if(msg.type==='round_finished'){
@@ -228,7 +228,7 @@ async function connectGameSocket(){
  };
  return true;
 }
-async function launchOnline(){if(gameStarted||!currentRoom)return;const [{data:me,error:e1},{data:members,error:e2},{data:gs,error:e3}]=await Promise.all([sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id).eq('user_id',user.id).single(),sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id),sb.from('te7_game_state').select('state').eq('room_id',currentRoom.id).single()]);if(e1||e2||e3){alert((e1||e2||e3).message);return}if(!gs?.state?.started_at){socialMessage('Server match start time is missing.',true);return}gameStarted=true;gameSocketSeq=0;window.TE7StartOnline({role:me.player_role,roomId:currentRoom.id,userId:user.id,members,code:currentRoom.room_code,startedAt:gs.state.started_at,send:s=>{const ws=gameSocket;if(ws&&ws.readyState===WebSocket.OPEN){gameSocketSeq++;ws.send(JSON.stringify({type:'move',seq:gameSocketSeq,x:s.x,z:s.z,sprint:s.sprint}))}}});await connectGameSocket()}
+async function launchOnline(){if(gameStarted||!currentRoom)return;const [{data:me,error:e1},{data:members,error:e2},{data:gs,error:e3}]=await Promise.all([sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id).eq('user_id',user.id).single(),sb.from('te7_room_members').select('*').eq('room_id',currentRoom.id),sb.from('te7_game_state').select('state').eq('room_id',currentRoom.id).single()]);if(e1||e2||e3){alert((e1||e2||e3).message);return}if(!gs?.state?.started_at){socialMessage('Server match start time is missing.',true);return}if(!TE7_ROOM_WORKER_URL||TE7_ROOM_WORKER_URL.includes('__TE7_ROOM_WORKER_URL__')){socialMessage('Cloudflare room Worker URL is not configured in the Pages build.',true);return}gameStarted=true;gameSocketSeq=0;window.TE7StartOnline({role:me.player_role,roomId:currentRoom.id,userId:user.id,members,code:currentRoom.room_code,startedAt:gs.state.started_at,send:s=>{const ws=gameSocket;if(ws&&ws.readyState===WebSocket.OPEN){gameSocketSeq++;ws.send(JSON.stringify({type:'move',seq:gameSocketSeq,x:s.x,z:s.z,sprint:s.sprint}))}}});await connectGameSocket()}
 async function subscribeGlobalPresence(){
  if(!user||!profile)return;const old=globalPresence;globalPresence=null;if(old)await sb.removeChannel(old);
  const channel=sb.channel('te7-global-presence',{config:{presence:{key:user.id}}});globalPresence=channel;
