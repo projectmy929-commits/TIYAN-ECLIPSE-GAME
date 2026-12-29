@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ownsProfile(uid) { return signedIn() && request.auth.uid == uid; }
+    match /profiles/{authUid} {
+      allow read: if signedIn();
+      allow create: if ownsProfile(authUid) && request.resource.data.keys().hasOnly(['uid','name','createdAt','online']);
+      allow update: if ownsProfile(authUid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','online','lastSeen']) && request.resource.data.name is string && request.resource.data.name.size() <= 18;
+    }
+    match /uidIndex/{numericUid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.authUid == request.auth.uid && numericUid.matches('^[0-9]{12}$');
+      allow update, delete: if false;
+    }
+    match /friendRequests/{id} {
+      allow create: if signedIn() && request.resource.data.from is string && request.resource.data.to is string && request.resource.data.from != request.resource.data.to && request.resource.data.status == 'pending';
+      allow read: if signedIn() && (resource.data.from == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid || resource.data.to == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid);
+      allow update: if signedIn() && resource.data.to == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['accepted','declined'];
+      allow delete: if false;
+    }
+    match /friendships/{id} {
+      allow read: if signedIn() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid in resource.data.members;
+      allow create: if signedIn() && request.resource.data.members.size() == 2 && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid in request.resource.data.members;
+      allow update, delete: if false;
+    }
+    match /rooms/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.host == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid && request.resource.data.players.size() == 1 && request.resource.data.maxPlayers in [2,8];
+      allow update: if signedIn() && (
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid == resource.data.host ||
+        (get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid in resource.data.players && request.resource.data.players.size() <= resource.data.maxPlayers)
+      );
+      allow delete: if signedIn() && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid == resource.data.host;
+    }
+    match /roomInvites/{id} {
+      allow create: if signedIn() && request.resource.data.from == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid && request.resource.data.status == 'pending';
+      allow read: if signedIn() && (resource.data.from == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid || resource.data.to == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid);
+      allow update: if signedIn() && resource.data.to == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status in ['accepted','declined'];
+      allow delete: if false;
+    }
+  }
+}
