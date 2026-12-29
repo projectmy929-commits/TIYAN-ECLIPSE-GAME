@@ -235,3 +235,52 @@ The change is a source-level fix only. The migration has not been applied to Sup
 ### CI follow-up correction
 
 The first GitHub Actions runs for this follow-up (run #47 and run #48) failed in the newly added static-check assertions because the regex literals were over-escaped. The HTML syntax/integration checks and the first three migration structural checks had passed before that assertion failure. The regex source was corrected in subsequent branch commits. A direct source-level evaluation of all seven new migration assertions now returns true, but no new GitHub Actions run has been recorded for the corrected head commit yet. Therefore the latest CI status is **not verified green**.
+
+## 10. Cloudflare Durable Object movement transport (2026-12-30)
+
+### Source implementation on the feature branch
+
+The game movement path has been changed from Supabase Edge Function calls / Supabase player-state rows to a Cloudflare room WebSocket:
+
+- `cloudflare/worker/src/index.js` exposes `/room/{room UUID}` and maps each room UUID to one `RoomObject` using `ROOMS.idFromName(roomId)`.
+- `wrangler.toml` configures a SQLite-backed Durable Object class. SQLite is the Durable Objects storage backend available on Cloudflare Workers Free.
+- The Worker validates the caller's Supabase access token through `/auth/v1/user`, then checks the room status, membership, role, match state, capacity and current block relationships using the Supabase Data API. It removes the browser bearer token before forwarding the WebSocket request to the Durable Object.
+- The Durable Object uses the Hibernation WebSocket API. Per-socket attachments hold live position, energy, role and sequence state; the last position is persisted on disconnect for a two-minute reconnect restore window.
+- The clients send only changed positions, with a 100 ms minimum interval (maximum 10 updates/second per active moving player). Supabase Realtime player-position subscriptions and the `te7-game-action` Edge Function call have been removed from both HTML game clients. Supabase Realtime remains only for low-frequency room/lobby/match-state changes and global presence.
+- The server checks map bounds, packet sequence, per-socket update rate, movement distance, sprint state and stamina. This is a basic anti-teleport layer, not a complete anti-cheat or obstacle-collision simulation.
+- A Durable Object alarm handles the match timeout even when no player is moving. Capture is checked against live connected Runner/Hunter positions.
+- The Durable Object calls `te7_server_finish_round` using the server-only Supabase service-role secret. The browser never receives that secret.
+- `supabase/functions/te7-game-action/index.ts` is now a retired 410 stub in branch source. Existing deployed Edge Function code is not changed until a separately approved deployment.
+- `scripts/build-cloudflare-pages.mjs` copies only `index.html` and `runner-vs-hunter.html` to `dist/` and injects the public `TE7_ROOM_WORKER_URL` Pages build variable. The game refuses to start online until a Worker URL is configured, avoiding a fake online session.
+- `20261230180000_te7_durable_object_result_only.sql` revokes the old movement RPC and client result RPC and keeps `te7_server_finish_round` service-role-only. It is not applied to production.
+
+### Free-tier pricing and quota verification
+
+Official provider documentation was checked on 2026-12-30:
+
+- Cloudflare Durable Objects Free includes 100,000 requests/day. A WebSocket connection counts as a request; incoming WebSocket messages are counted at a 20:1 ratio for billing; outgoing WebSocket messages and protocol pings are free. SQLite DOs are required for Free. Hibernation avoids billable duration while the object is idle and eligible to hibernate. References: https://developers.cloudflare.com/durable-objects/platform/pricing/ and https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+- Supabase Realtime Free currently lists 200 concurrent connections and 100 messages/second. Broadcast counts one sent message plus one message per subscribed recipient. The Free monthly message quota is 2 million. References: https://supabase.com/docs/guides/realtime/limits, https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages and https://supabase.com/docs/guides/realtime/pricing
+
+Free-tier capacity warning (assuming every connected player is continuously moving at the 10 Hz maximum, not merely connected):
+
+| Room load | Incoming WS messages | DO request-equivalent/day |
+|---|---:|---:|
+| 1v1, 2 players | 20/sec | ~86,400 |
+| Squad, 8 players | 80/sec | ~345,600 |
+
+The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket upgrades, alarms, other rooms and other Worker traffic add usage; all room objects share the account's daily allowance. Thus the 1v1 upper-bound example is close to the 100,000/day limit, and an always-moving 8-player squad at 10 Hz exceeds it. The earlier estimate of roughly 54,000/day applies to 12.5 incoming messages/second, not 20 messages/second. Do not promise unlimited free 8-player sessions.
+
+### Required deployment sequence and blockers
+
+1. Configure Cloudflare Worker secret `SUPABASE_SERVICE_ROLE_KEY` using Wrangler's secret prompt. Never put it in source, `wrangler.toml` vars, Pages build variables, HTML or browser storage.
+2. Deploy the Worker and confirm its `/health` response.
+3. Configure Cloudflare Pages from the repository with build command `node scripts/build-cloudflare-pages.mjs`, output `dist`, and build variable `TE7_ROOM_WORKER_URL` set to the public Worker origin. Rebuild the pages.
+4. Validate migrations `20261230120000`, `20261230143000`, `20261230150000`, `20261230170000`, then `20261230180000` in a disposable database, in that order. The new result-only migration depends on the earlier server-result RPC.
+5. Test two separate accounts on two Android devices, then test squad behavior, disconnect/reconnect, timeout, capture, and usage accounting.
+6. Only after those gates, separately approve and deploy production migrations / frontend. No Cloudflare deployment, Supabase migration or live Edge Function update was performed in this work session.
+
+### Remaining technical limitations
+
+- The Worker does not yet reproduce the full scene obstacle geometry server-side; speed and world bounds are checked, but obstacle bypass remains a known gameplay-validation gap.
+- Capture currently considers connected sockets. A disconnected player restores their last saved position when they reconnect, but disconnected-player grace rules and stale-member cleanup remain a separate lifecycle task.
+- No Worker runtime test, Durable Object local simulation, SQL execution, two-account room test, Android WebView test or real network-loss test was performed. GitHub static CI cannot prove a Cloudflare WebSocket connection or match finalization works end to end.
