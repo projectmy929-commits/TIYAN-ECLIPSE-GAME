@@ -701,7 +701,8 @@ begin
   if exists(select 1 from public.te7_room_members rm
             join public.te7_rooms other_room on other_room.id=rm.room_id
             where rm.user_id=v_user and rm.room_id<>v_room.id
-              and other_room.status in ('waiting','playing')) then
+              and (other_room.status='playing' or (other_room.status='waiting' and
+                (other_room.expires_at is null or other_room.expires_at>now())))) then
     raise exception 'Leave your current room before joining another';
   end if;
   if exists(select 1 from public.te7_room_members
