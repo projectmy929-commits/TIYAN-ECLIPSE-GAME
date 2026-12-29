@@ -329,7 +329,7 @@ It builds the two game HTML pages with no Worker URL. The guest solo mode works 
 
 The online preview deploys to `tiyan-eclipse-room-transport-preview` and `tiyan-eclipse-game-preview`. Do not run online preview until the TE7 database migrations are approved and applied in the correct order; current production does not have the required Phase 1/2 RPCs. It is not run automatically and has not been run because no Cloudflare account/API credentials are connected to this session. The service-role key must not be pasted into a GitHub issue, pull-request comment or chat message.
 
-### Latest CI and deployment readiness (run #114)
+### Latest CI and deployment readiness (run #116)
 
 - GitHub Actions run #114 completed successfully on the branch head after adding the solo/online manual preview workflow and deterministic spawn/reconnect assertions.
 - The manual workflow exposes `solo-preview` and `online-preview`; it is not automatic and no Cloudflare deployment has been run.
