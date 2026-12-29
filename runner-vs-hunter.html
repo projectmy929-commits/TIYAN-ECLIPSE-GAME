@@ -6,8 +6,8 @@
 <div class="hud"><div class="panel">TIYAN-ECLIPSE 7<br><b id="role">SOLO</b> · UID <span id="uid">—</span></div><div class="panel">TIME <b id="time">90</b>s · ROUND <b id="round">1</b><div class="bar"><i id="energy"></i></div></div></div>
 <div id="status">Solo, Two Player ya Multiplayer select karo</div>
 <div id="menu"><div id="card">
-<h1>⚡ TIYAN-ECLIPSE 7</h1><p>Solo AI, friend ke saath 1v1, ya squad room. Online play ke liye account sign-in zaroori hai.</p>
-<section id="auth"><h2>Account / Sign in</h2><input id="name" maxlength="24" placeholder="Player name (sign up ke liye)"><input id="email" type="email" autocomplete="email" placeholder="Email"><input id="password" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)"><div class="row"><button id="signup">Create account</button><button class="secondary" id="signin">Sign in</button></div><div style="margin-top:8px"><button class="secondary" id="soloGuest">PLAY SOLO WITHOUT ACCOUNT</button></div><p class="muted" id="authMsg">Email confirmation enabled ho sakta hai. Verification ke baad sign in karo.</p></section>
+<h1>⚡ TIYAN-ECLIPSE 7</h1><p>Guest mode se turant Solo AI khelo. Friends aur multiplayer ke liye verified permanent account aur verified Player UID chahiye.</p>
+<section id="auth"><h2>Guest Play / Permanent Account</h2><input id="name" maxlength="24" placeholder="Player name (sign up ke liye)"><input id="email" type="email" autocomplete="email" placeholder="Email"><input id="password" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)"><div class="row"><button id="signup">Create account</button><button class="secondary" id="signin">Sign in</button></div><div style="margin-top:8px"><button class="secondary" id="soloGuest">PLAY NOW AS GUEST — SOLO</button></div><p class="muted" id="authMsg">Guest Solo turant available hai. Friends aur multiplayer ke liye email verify karke permanent account se sign in karo.</p></section>
 <section id="lobby" class="hidden"><div class="row"><div><b id="who"></b><div class="muted">Your UID: <b id="myUid"></b></div></div><span><button class="secondary" id="editProfile">Edit name</button> <button class="secondary" id="signout">Sign out</button></span></div>
 <h2>1. Friends</h2><div class="row"><input id="findUid" inputmode="numeric" placeholder="12-digit UID"><button id="findFriend">Search UID</button></div><div id="searchResult" class="muted"></div><div id="socialStatus" class="muted" role="status" aria-live="polite"></div><h3>Incoming requests</h3><div id="incoming"></div><h3>Sent requests</h3><div id="outgoing"></div><h3>Friends</h3><div id="friends"></div><h3>Room invitations</h3><div id="roomInvites"></div><h3>Blocked players</h3><div id="blocked"></div>
 <h2>2. Game mode</h2><div class="tabs"><button id="solo">SOLO PLAY</button><button id="duo">TWO PLAYER</button><button id="squad">MULTIPLAYER</button></div>
@@ -63,6 +63,8 @@ const $=id=>document.getElementById(id);const TE7_ROOM_WORKER_URL='__TE7_ROOM_WO
 function status(t,bad=false){$('authMsg').textContent=t;$('authMsg').className=bad?'danger':'muted'}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function authView(){ $('auth').classList.remove('hidden');$('lobby').classList.add('hidden');$('menu').style.display='flex'}
+function isVerifiedPlayer(){return !!(user?.email_confirmed_at||user?.confirmed_at)}
+function requireVerifiedPlayer(){if(isVerifiedPlayer())return true;status('Friends aur multiplayer ke liye pehle permanent account ka email verify karke sign in karo. Guest mode mein Solo Play available hai.',true);return false}
 function lobbyView(){ $('auth').classList.add('hidden');$('lobby').classList.remove('hidden');$('menu').style.display='flex'}
 async function profiles(ids){if(!ids.length)return[];const {data,error}=await sb.from('te7_profiles').select('user_id,player_uid,display_name').in('user_id',ids);if(error)throw error;return data||[]}
 function socialMessage(message,bad=false){const n=$('socialStatus');if(n){n.textContent=message;n.style.color=bad?'#ff8178':'#8fe7c5'}}
@@ -112,6 +114,7 @@ async function reportPlayer(playerId){
 $('editProfile').onclick=async()=>{const name=prompt('Choose a display name (1–24 characters):',profile?.display_name||'Player');if(name===null)return;const clean=name.trim();if(!clean||clean.length>24){socialMessage('Display name must be 1–24 characters.',true);return}const {data,error}=await sb.from('te7_profiles').update({display_name:clean}).eq('user_id',user.id).select('display_name').single();if(error)socialMessage(error.message,true);else{profile.display_name=data.display_name;$('who').textContent=data.display_name;socialMessage('Profile name updated.');await loadSocial()}}
 async function initSession(session){
  user=session?.user||null;if(!user){profile=null;authView();return}
+ if(!isVerifiedPlayer()){profile=null;authView();status('Email verification pending hai. Verification ke baad sign in karo. Tab tak Guest Solo khel sakte ho.',true);return}
  try{
   const {data,error}=await sb.rpc('te7_ensure_profile',{p_display_name:user.user_metadata?.display_name||'Player'});if(error)throw error;
   profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;
@@ -160,14 +163,14 @@ $('solo').onclick=async()=>{
  $('roomBox').classList.add('hidden');window.TE7StartSolo?.();$('menu').style.display='none';
  socialMessage('Switched to solo play.');
 };$('soloGuest').onclick=()=>{window.TE7StartSolo?.();$('menu').style.display='none'};
-$('duo').onclick=()=>{window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
-$('squad').onclick=()=>{window.roomMode='squad';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Multiplayer Squad · max 8'};
+$('duo').onclick=()=>{if(!requireVerifiedPlayer())return;window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
+$('squad').onclick=()=>{if(!requireVerifiedPlayer())return;window.roomMode='squad';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Multiplayer Squad · max 8'};
 async function teardownRoomChannels(){const channels=[roomChannel,presenceChannel].filter(Boolean);roomChannel=null;presenceChannel=null;if(channels.length)await Promise.all(channels.map(ch=>sb.removeChannel(ch)))}
 function stopGameSocket(){intentionalSocketClose=true;if(gameSocketRetry){clearTimeout(gameSocketRetry);gameSocketRetry=null}const old=gameSocket;gameSocket=null;if(old&&old.readyState<2){old.__te7IntentionalClose=true;try{old.close(1000,'Leaving room')}catch{}}}
 async function leaveRoomLocal(message='Returned to lobby'){stopGameSocket();await teardownRoomChannels();currentRoom=null;roomMembers=[];gameStarted=false;$('roomBox').classList.add('hidden');window.TE7EndOnline?.({result:message});socialMessage(message)}
 async function enterRoom(r){currentRoom={id:r.room_id||r.id,room_code:r.room_code,mode:r.mode};gameStarted=false;$('roomBox').classList.remove('hidden');$('roomCode').textContent=currentRoom.room_code;await refreshRoom();await subscribeRoom()}
-$('createRoom').onclick=async()=>{const mode=window.roomMode||'duo';$('roomInfo').textContent='Creating room…';const {data,error}=await sb.rpc('te7_create_room',{p_mode:mode,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage('Room created. Share the room code with friends.')};
-$('joinRoom').onclick=async()=>{const code=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){socialMessage('Enter a valid 6-character room code.',true);return}const {data,error}=await sb.rpc('te7_join_room',{p_code:code,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage(data.already_joined?'Reconnected to your room.':'Joined room.')};
+$('createRoom').onclick=async()=>{if(!requireVerifiedPlayer())return;const mode=window.roomMode||'duo';$('roomInfo').textContent='Creating room…';const {data,error}=await sb.rpc('te7_create_room',{p_mode:mode,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage('Room created. Share the room code with friends.')};
+$('joinRoom').onclick=async()=>{if(!requireVerifiedPlayer())return;const code=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){socialMessage('Enter a valid 6-character room code.',true);return}const {data,error}=await sb.rpc('te7_join_room',{p_code:code,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage(data.already_joined?'Reconnected to your room.':'Joined room.')};
 async function refreshRoom(){
  if(!currentRoom||!user)return;const id=currentRoom.id;
  const [{data:members,error:me},{data:room,error:re}]=await Promise.all([
