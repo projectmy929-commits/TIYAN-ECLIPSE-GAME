@@ -566,6 +566,8 @@ declare
 begin
   if v_user is null then raise exception 'Sign in required'; end if;
   if p_friend is null or p_friend=v_user then raise exception 'Invalid player'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(least(v_user,p_friend)::text || ':' ||
+    greatest(v_user,p_friend)::text,0));
   select * into v_room from public.te7_rooms where id=p_room for update;
   if not found or v_room.status<>'waiting'
      or (v_room.expires_at is not null and v_room.expires_at <= now()) then
@@ -596,22 +598,29 @@ begin
 end;
 $function$;
 
+
 create or replace function public.te7_accept_room_invite(p_invite uuid,p_role text default 'runner')
 returns jsonb language plpgsql security definer
 set search_path = pg_catalog, public, auth, private, extensions, pg_temp
 as $function$
-declare v_user uuid := auth.uid(); v_inv public.te7_room_invites%rowtype;
-        v_room public.te7_rooms%rowtype; v_count integer;
+declare
+  v_user uuid := auth.uid(); v_sender uuid; v_inv public.te7_room_invites%rowtype;
+  v_room public.te7_rooms%rowtype; v_count integer;
 begin
   if v_user is null then raise exception 'Sign in required'; end if;
   if p_role is null or p_role not in ('runner','hunter') then raise exception 'Invalid role'; end if;
-  select * into v_inv from public.te7_room_invites
-  where id=p_invite and receiver_id=v_user and status='pending' for update;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
+  select sender_id into v_sender from public.te7_room_invites
+    where id=p_invite and receiver_id=v_user and status='pending';
   if not found then raise exception 'Invite unavailable'; end if;
-  perform pg_advisory_xact_lock(hashtextextended(v_inv.room_id::text,0));
+  perform pg_advisory_xact_lock(hashtextextended(least(v_user,v_sender)::text || ':' ||
+    greatest(v_user,v_sender)::text,0));
+  select * into v_inv from public.te7_room_invites
+    where id=p_invite and receiver_id=v_user and status='pending' for update;
+  if not found then raise exception 'Invite unavailable'; end if;
   select * into v_room from public.te7_rooms where id=v_inv.room_id for update;
   if not found or v_room.status<>'waiting'
-     or (v_room.expires_at is not null and v_room.expires_at <= now()) then
+     or (v_room.expires_at is not null and v_room.expires_at<=now()) then
     raise exception 'Room is closed or expired';
   end if;
   if exists(select 1 from public.te7_blocks b
@@ -634,12 +643,13 @@ begin
   select count(*) into v_count from public.te7_room_members where room_id=v_room.id;
   if v_count>=v_room.max_players then raise exception 'Room is full'; end if;
   insert into public.te7_room_members(room_id,user_id,player_role)
-  values(v_room.id,v_user,p_role);
+    values(v_room.id,v_user,p_role);
   update public.te7_room_invites set status='accepted' where id=p_invite;
   return jsonb_build_object('room_id',v_room.id,'room_code',v_room.room_code,
     'mode',v_room.mode,'already_joined',false);
 end;
 $function$;
+
 
 create or replace function public.te7_decline_room_invite(p_invite uuid)
 returns boolean language plpgsql security definer
@@ -736,6 +746,7 @@ declare
   v_remaining integer; v_runner integer; v_hunter integer; v_continues boolean := false;
 begin
   if v_user is null then raise exception 'Sign in required'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
   select host_id,status into v_host,v_status
   from public.te7_rooms where id=p_room for update;
   if not found then return jsonb_build_object('left',false,'reason','room_not_found'); end if;
@@ -849,3 +860,35 @@ $function$;
 revoke execute on function public.te7_reconnect_room() from public, anon;
 grant execute on function public.te7_reconnect_room() to authenticated;
 
+
+
+create or replace function public.te7_create_room(p_mode text,p_role text default 'runner')
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, public, auth, private, extensions, pg_temp
+as $function$
+declare v_user uuid := auth.uid(); v_id uuid; v_code text; v_max integer;
+begin
+  if v_user is null then raise exception 'Sign in required'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
+  if exists(select 1 from public.te7_room_members rm
+            join public.te7_rooms r on r.id=rm.room_id
+            where rm.user_id=v_user and r.status in ('waiting','playing')) then
+    raise exception 'Leave your current room before creating another';
+  end if;
+  if p_mode is null or p_mode not in ('duo','squad') then raise exception 'Invalid mode'; end if;
+  if p_role is null or p_role not in ('runner','hunter') then raise exception 'Invalid role'; end if;
+  v_max := case when p_mode='duo' then 2 else 8 end;
+  loop
+    v_code := upper(substr(encode(gen_random_bytes(5),'hex'),1,6));
+    exit when not exists(select 1 from public.te7_rooms where room_code=v_code);
+  end loop;
+  insert into public.te7_rooms(room_code,host_id,mode,max_players)
+    values(v_code,v_user,p_mode,v_max) returning id into v_id;
+  insert into public.te7_room_members(room_id,user_id,player_role)
+    values(v_id,v_user,p_role);
+  insert into public.te7_game_state(room_id,state)
+    values(v_id,jsonb_build_object('phase','lobby','players',jsonb_build_array()));
+  return jsonb_build_object('room_id',v_id,'room_code',v_code,
+    'mode',p_mode,'max_players',v_max);
+end;
+$function$;
