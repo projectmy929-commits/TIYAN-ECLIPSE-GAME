@@ -45,6 +45,8 @@ for (const file of htmlFiles) {
   assert.ok(html.includes("new WebSocket(endpoint.toString()"), file + ": Cloudflare room WebSocket is missing");
   assert.ok(html.includes("bearer.'+session.access_token"), file + ": Supabase JWT missing from Worker handshake");
   assert.ok(html.includes("now-lastSend>=100"), file + ": movement rate is not limited to 10 Hz");
+  assert.ok(html.includes("ECLIPSE PASS — COMING SOON"), file + ": fair-play subscription concept missing");
+  assert.ok(html.includes("Payments inactive"), file + ": subscription prototype must not imply live billing");
   assert.ok(!html.includes("te7-game-action"), file + ": legacy Edge Function movement call remains in the client");
   assert.ok(!html.includes("te7_player_states"), file + ": Supabase movement-state sync remains in the client");
   assert.ok(!html.includes("SUPABASE_SERVICE_ROLE_KEY"), file + ": service-role key marker in client");
@@ -63,7 +65,8 @@ const worker = fs.readFileSync(path.join(root, "cloudflare/worker/src/index.js")
 for (const marker of [
   "class RoomObject", "acceptWebSocket", "webSocketMessage", "webSocketClose",
   "idFromName", "/auth/v1/user", "te7_room_members", "te7_blocks",
-  "te7_server_finish_round", "setAlarm", "MIN_PACKET_INTERVAL_MS"
+  "te7_server_finish_round", "setAlarm", "MIN_PACKET_INTERVAL_MS",
+  "Verified player is not in the current room snapshot", "speed * elapsed + 0.25"
 ]) assert.ok(worker.includes(marker), "Cloudflare Worker missing " + marker);
 assert.ok(!worker.includes("te7-game-action"), "Worker still references the legacy movement Edge Function");
 const wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");
