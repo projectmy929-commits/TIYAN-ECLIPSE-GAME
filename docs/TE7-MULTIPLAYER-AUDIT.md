@@ -314,12 +314,17 @@ This means:
 
 ### Manual preview deployment
 
-Added `.github/workflows/deploy-te7-cloudflare-preview.yml`. It is a manual workflow dispatch restricted to `te7/multiplayer-audit-hardening`; it creates a separate preview Worker and a Pages preview branch, and does not apply Supabase migrations.
+Added `.github/workflows/deploy-te7-cloudflare-preview.yml`. It is a manual workflow dispatch restricted to `te7/multiplayer-audit-hardening`; it can deploy either a solo-only static Pages preview or an online Worker+Pages preview. It never applies Supabase migrations.
 
-Required repository configuration before running it:
-- GitHub Actions secret `CLOUDFLARE_API_TOKEN` with Account Settings:Read, Workers Scripts:Edit and Cloudflare Pages:Edit.
+**Solo preview (Cloudflare Pages only)** requires:
+- GitHub Actions secret `CLOUDFLARE_API_TOKEN` with Account Settings:Read and Cloudflare Pages:Edit.
 - GitHub Actions secret `CLOUDFLARE_ACCOUNT_ID`.
+
+It builds the two game HTML pages with no Worker URL. The guest solo mode works without Supabase account or social RPCs; online room controls will show the Worker-not-configured message.
+
+**Online preview (Worker + Pages)** additionally requires:
 - GitHub Actions secret `SUPABASE_SERVICE_ROLE_KEY` (legacy service_role JWT key; set it only in GitHub Secrets, never in chat or repository files).
 - GitHub Actions variable `CLOUDFLARE_WORKERS_SUBDOMAIN` containing the account's `workers.dev` subdomain only.
+- Cloudflare Workers Scripts:Edit permission on the API token.
 
-The workflow uses Wrangler 4.177.0 and deploys to `tiyan-eclipse-room-transport-preview` and `tiyan-eclipse-game-preview`. It is not run automatically, and has not been run because no Cloudflare account/API credentials are connected to this session. The service-role key must not be pasted into a GitHub issue, pull-request comment or chat message.
+The online preview deploys to `tiyan-eclipse-room-transport-preview` and `tiyan-eclipse-game-preview`. Do not run online preview until the TE7 database migrations are approved and applied in the correct order; current production does not have the required Phase 1/2 RPCs. It is not run automatically and has not been run because no Cloudflare account/API credentials are connected to this session. The service-role key must not be pasted into a GitHub issue, pull-request comment or chat message.
