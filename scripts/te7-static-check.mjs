@@ -45,6 +45,9 @@ for (const file of htmlFiles) {
   assert.ok(html.includes("new WebSocket(endpoint.toString()"), file + ": Cloudflare room WebSocket is missing");
   assert.ok(html.includes("bearer.'+session.access_token"), file + ": Supabase JWT missing from Worker handshake");
   assert.ok(html.includes("now-lastSend>=100"), file + ": movement rate is not limited to 10 Hz");
+  assert.ok(html.includes("socketRoomId=currentRoom.id"), file + ": socket reconnect is not bound to its room");
+  assert.ok(html.includes("gameSocketSeq=Math.max(gameSocketSeq,player.seq)"), file + ": reconnect sequence is not restored");
+  assert.ok(html.includes("const ordered=[...members].sort"), file + ": deterministic player spawn ordering is missing");
   assert.ok(html.includes("ECLIPSE PASS — COMING SOON"), file + ": fair-play subscription concept missing");
   assert.ok(html.includes("Payments inactive"), file + ": subscription prototype must not imply live billing");
   assert.ok(!html.includes("te7-game-action"), file + ": legacy Edge Function movement call remains in the client");
@@ -66,12 +69,18 @@ for (const marker of [
   "class RoomObject", "acceptWebSocket", "webSocketMessage", "webSocketClose",
   "idFromName", "/auth/v1/user", "te7_room_members", "te7_blocks",
   "te7_server_finish_round", "setAlarm", "MIN_PACKET_INTERVAL_MS",
+  "memberSpawn.spawn_x", "memberSpawn.spawn_z", "spawn_x", "spawn_z",
   "Verified player is not in the current room snapshot", "speed * elapsed + 0.25"
 ]) assert.ok(worker.includes(marker), "Cloudflare Worker missing " + marker);
 assert.ok(!worker.includes("te7-game-action"), "Worker still references the legacy movement Edge Function");
 assert.ok(worker.includes('SUPABASE_URL.replace(/\\/$/, "")'), "Round-result endpoint must trim one trailing slash from SUPABASE_URL");
 const wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");
 assert.match(wrangler, /new_sqlite_classes\s*=\s*\["RoomObject"\]/, "SQLite Durable Object migration missing");
+const deployWorkflow = fs.readFileSync(path.join(root, ".github/workflows/deploy-te7-cloudflare-preview.yml"), "utf8");
+for (const marker of ["workflow_dispatch", "SUPABASE_SERVICE_ROLE_KEY", "CLOUDFLARE_API_TOKEN", "te7-preview", "pages deploy"]) {
+  assert.ok(deployWorkflow.includes(marker), "Preview deployment workflow missing " + marker);
+}
+assert.ok(!deployWorkflow.includes("supabase db push"), "Preview deployment must not apply production migrations");
 assert.ok(!wrangler.includes("SUPABASE_SERVICE_ROLE_KEY ="), "Service-role key must not be a Wrangler plaintext var");
 
 const migrations = [
