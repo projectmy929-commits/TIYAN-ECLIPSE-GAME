@@ -109,7 +109,7 @@ Deno.serve(async (req: Request) => {
     ]);
     if (membersError || statesError) return reply({ error: "Could not validate match outcome" }, 500);
 
-    const positions = new Map((states ?? []).map((s: any) => [s.user_id, { x: Number(s.x), z: Number(s.z) }]));
+    const positions = new Map<string, { x: number; z: number }>((states ?? []).map((s: any) => [s.user_id, { x: Number(s.x), z: Number(s.z) }] as const));
     let captured = false;
     const runners = (members ?? []).filter((m: any) => m.player_role === "runner");
     const hunters = (members ?? []).filter((m: any) => m.player_role === "hunter");
