@@ -122,7 +122,7 @@ async function initSession(session){
   else if(restore?.room_id){await enterRoom(restore);socialMessage('Previous room session restored.')}
  }catch(e){status('Profile error: '+e.message,true)}
 }
-$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,app_id:'tiyan-eclipse'}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
+$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,app_id:'tiyan-eclipse'},emailRedirectTo:window.location.origin+window.location.pathname}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
 $('signin').onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)status(error.message,true);else await initSession(data.session)};
 $('signout').onclick=async()=>{
   if(currentRoom)await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
