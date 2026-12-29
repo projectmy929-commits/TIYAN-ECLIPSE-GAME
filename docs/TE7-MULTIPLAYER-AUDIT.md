@@ -290,3 +290,10 @@ The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket 
 - GitHub Actions run #78 (push) and run #79 (pull request) both completed successfully on the current PR head.
 - The checks parsed both HTML inline scripts, verified social/Auth/room integration markers, checked the Worker and Pages builder JavaScript syntax, checked the SQLite Durable Object binding and no plaintext service-role var, and structurally inspected the five TE7 migration sources.
 - Results are source/static validation only. They do not execute Cloudflare Durable Objects, authenticate a real Supabase user through the Worker, execute PostgreSQL migrations, or test separate Android devices.
+
+## 11. Follow-up hardening and Eclipse Pass concept (2026-12-30)
+
+- Durable Object now rejects malformed or duplicate member snapshots, requires 2–8 valid player UUIDs with valid roles, and confirms the connecting player is present with the same role as the verified Supabase membership.
+- Movement distance tolerance was reduced from 0.65 to 0.25 world units per accepted packet. This tightens the basic speed check but may require tuning against real Android network jitter; no device latency test has been performed.
+- Both game lobby HTML files now show an **Eclipse Pass — Coming Soon** concept. The core game and all modes remain free in the proposal. The pass is cosmetic-only (outfits, skins, profile frames and seasonal rewards), with no movement, damage or competitive advantage. The UI explicitly says payments are inactive. No billing SDK, payment gateway, subscription table, charge or paid access gate has been added.
+- Static CI assertions now check the subscription prototype is clearly non-operational and that the stricter room snapshot / movement checks remain present.
