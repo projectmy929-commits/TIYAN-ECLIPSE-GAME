@@ -195,7 +195,7 @@ begin
   select array_agg(member_id order by member_id) into v_lock_ids
   from (
     select distinct member_id
-    from unnest(coalesce(v_member_ids,array[]::uuid[])) as member_id
+    from unnest(coalesce(v_member_ids,array[]::uuid[])) as members(member_id)
     where member_id <> v_user
   ) ordered_members;
 
