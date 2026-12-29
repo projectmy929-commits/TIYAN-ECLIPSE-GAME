@@ -231,3 +231,7 @@ The change is a source-level fix only. The migration has not been applied to Sup
 - The static checker now includes the new migration and asserts the all-member block check, canonical pair-lock serialization, membership snapshot re-check, and RPC execute grants.
 - Both game entry pages still expose matching social and room function names and the same backend integration markers.
 - No SQL execution, two-account test, Android/WebView test, or network reconnection test was performed in this follow-up.
+
+### CI follow-up correction
+
+The first GitHub Actions runs for this follow-up (run #47 and run #48) failed in the newly added static-check assertions because the regex literals were over-escaped. The HTML syntax/integration checks and the first three migration structural checks had passed before that assertion failure. The regex source was corrected in subsequent branch commits. A direct source-level evaluation of all seven new migration assertions now returns true, but no new GitHub Actions run has been recorded for the corrected head commit yet. Therefore the latest CI status is **not verified green**.
