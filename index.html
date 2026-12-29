@@ -16,6 +16,10 @@
 <p class="muted">Solo mode AI ke saath offline chalega. Online room mein signed-in players realtime sync honge.</p></section>
 </div></div>
 <div id="controls"><div class="pad" id="pad">DRAG TO MOVE</div><div class="actions"><button id="dash">DASH</button><button id="jump">JUMP</button></div></div>
+<script>
+window.addEventListener('error',e=>{const n=document.getElementById('status');if(n)n.textContent='GAME ERROR: '+(e.message||'Unknown JavaScript error');});
+window.addEventListener('unhandledrejection',e=>{const n=document.getElementById('status');if(n)n.textContent='GAME ERROR: '+(e.reason?.message||String(e.reason||'Async error'));});
+</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 (()=>{'use strict';const $=id=>document.getElementById(id);
