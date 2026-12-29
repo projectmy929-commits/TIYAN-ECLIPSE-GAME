@@ -68,7 +68,7 @@ The client now shows room status, player count, host, ready state and waiting-ro
 The Phase 2 SQL source contains:
 
 - RLS-enabled \`te7_blocks\` and \`te7_player_reports\`
-- Direct client DML revocations for social writes; mutations are routed through narrow SECURITY DEFINER RPCs
+- Direct client DML revocations for social writes and authoritative room/game/player state; mutations are routed through narrow SECURITY DEFINER RPCs
 - Pinned search paths for TE7 SECURITY DEFINER functions
 - Explicit PUBLIC/anon execution revocations and authenticated/service-role grants according to function purpose
 - Block checks in friend-request creation/acceptance and room-invite send/accept
