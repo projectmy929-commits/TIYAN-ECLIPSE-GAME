@@ -38,8 +38,9 @@ The frontend uses a Supabase publishable key, not a service-role key. The publis
 ## Stage 1 implementation status
 
 - Added a JWT-protected `te7-game-action` Edge Function; deployment is active at version 2. It uses the service-role key only inside the server runtime.
-- Added a migration that removes direct authenticated writes to `te7_player_states`, adds an atomic per-player movement RPC with speed/stamina/world-obstacle validation, adds server-side round finalization, and revokes the legacy client-supplied result RPC from authenticated users.
-- Updated both HTML entry files on the feature branch to send online movement through the Edge Function and refresh player role visuals when members change.
+- Added a migration that removes direct authenticated writes to player-state and room-member tables, limits profile updates to safe columns, routes role/ready changes through an authenticated lobby RPC, adds an atomic per-player movement RPC with speed/stamina/world-obstacle validation, adds server-side round finalization, and revokes the legacy client-supplied result RPC from authenticated users.
+- Updated both HTML entry files on the feature branch to send online movement through the Edge Function, use the lobby RPC for role/ready state, and refresh player role visuals when members change.
+- The migration also rewrites the five TE7 RLS policies flagged for per-row auth.uid() evaluation.
 - The migration is intentionally **not applied to the live database yet**: the current `main` branch still uses direct player-state writes. Applying it before deploying the matching frontend would break the existing online client. The migration and frontend must be released together.
 
 ## Test evidence
