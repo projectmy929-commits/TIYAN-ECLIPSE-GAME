@@ -32,20 +32,27 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
 .action span{font-size:18px;line-height:19px}
 .action.active{background:#b8e9a866;border-color:var(--mint)}
 .action:active{transform:scale(.92)}
-#runnerControls{display:none;pointer-events:auto;position:absolute;left:18px;bottom:calc(164px + env(safe-area-inset-bottom));gap:8px}
-#runnerControls button{width:76px;height:76px;min-width:76px;min-height:76px;border:1px solid #ffffff99;border-radius:50%;background:var(--glass);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:25px;font-weight:900;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.3);flex:0 0 76px}
-#runnerControls button small{font-size:11px;line-height:13px;letter-spacing:.8px}
-/* Android-only touch layout */
-.android-device #runnerControls{gap:12px}
-.android-device #runnerControls button{width:88px;height:88px;min-width:88px;min-height:88px;flex-basis:88px;font-size:29px}
-.android-device #runnerControls button small{font-size:12px;line-height:14px}
+#runnerControls{display:none;pointer-events:auto;position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));gap:clamp(10px,2vw,16px);align-items:center;flex-wrap:nowrap;z-index:3}
+#runnerControls button{width:clamp(80px,11vw,92px);height:clamp(80px,11vw,92px);min-width:80px;min-height:80px;max-width:92px;max-height:92px;aspect-ratio:1;border:1px solid #ffffff99;border-radius:50%;background:var(--glass);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:clamp(25px,3.5vw,30px);font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 4px 14px rgba(0,0,0,.3);flex:0 0 clamp(80px,11vw,92px);flex-shrink:0}
+#runnerControls button small{font-size:12px;line-height:14px;letter-spacing:.9px;font-weight:900}
+/* Android touch-first layout: preserve comfortable targets on compact screens. */
 .android-device #joystick{width:136px;height:136px}
 .android-device #stick{left:39px;top:39px;width:54px;height:54px}
 .android-device .actions{grid-template-columns:repeat(3,60px);grid-template-rows:repeat(2,60px);gap:9px}
 .android-device .action{width:60px;height:60px;font-size:10px}
 .android-device .action span{font-size:20px;line-height:21px}
 .android-device #attack{width:54px;height:54px;font-size:10px}
-@media (max-width:380px){.android-device #runnerControls{bottom:calc(176px + env(safe-area-inset-bottom))}.android-device #runnerControls button{width:80px;height:80px;min-width:80px;min-height:80px;flex-basis:80px}}
+@media (max-height:430px) and (orientation:landscape){
+  #runnerControls{bottom:max(12px,env(safe-area-inset-bottom));gap:10px}
+  #runnerControls button{width:76px;height:76px;min-width:76px;min-height:76px;flex-basis:76px}
+  .android-device .actions{grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px}
+  .android-device .action{width:52px;height:52px}
+  #energyWrap{bottom:calc(132px + env(safe-area-inset-bottom))}
+}
+@media (max-width:350px) and (orientation:portrait){
+  #runnerControls{left:max(10px,env(safe-area-inset-left));gap:8px}
+  #runnerControls button{width:76px;height:76px;min-width:76px;min-height:76px;flex-basis:76px}
+}
 #runnerControls button:active{transform:scale(.93);background:#b8e9a866}
 #interact{grid-column:1}
 #jump{grid-column:2;grid-row:1}
@@ -98,7 +105,7 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
     <button class="action" id="build"><span>▰</span>CREATE</button>
   </div>
   <button id="attack">✦ SAVE</button>
-  <div id="help">WASD/ARROWS MOVE · SPACE JUMP · E ERASE · Q CREATE · F CHECKPOINT · M RUN-MODE</div>
+  <div id="help">TOUCH JOYSTICK: MOVE · DRAG RIGHT SIDE: LOOK · TAP JUMP / CREATE / ERASE</div>
 </div>
 
 <div id="start">
@@ -113,7 +120,8 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android-device');
+const isAndroid = /Android/i.test(navigator.userAgent);
+if (isAndroid) document.documentElement.classList.add('android-device');
 
 const $ = id => document.getElementById(id);
 
@@ -123,8 +131,8 @@ scene.background = new THREE.Color(0x9bc9c9);
 scene.fog = new THREE.FogExp2(0xb8c9a8, 0.00225);
 
 const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.1, 850);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+const renderer = new THREE.WebGLRenderer({ antialias: !isAndroid, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, isAndroid ? 1.25 : 1.5 ));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -639,6 +647,8 @@ let joy = { x: 0, y: 0 };
 let yaw = 0;
 let pitch = 0.16;
 let velocityY = 0;
+let moveVelocityX = 0;
+let moveVelocityZ = 0;
 let onGround = true;
 let crouch = false;
 let sprinting = false;
@@ -822,6 +832,8 @@ function toggleMode() {
   $('modeSub').textContent = runnerMode ? 'KHANDHAR RUN • MERGED' : 'OPEN WORLD • MERGED';
   player.position.set(0, 0, runnerMode ? 0 : -9);
   velocityY = 0;
+  moveVelocityX = 0;
+  moveVelocityZ = 0;
   onGround = true;
   lane = 0;
   runDist = 0;
@@ -836,8 +848,8 @@ function toggleMode() {
 
 function changeLane(direction) {
   if (paused || !runnerMode) return;
-  // Reverse the logical lane sign to match the observed Runner camera orientation.
-  const nextLane = THREE.MathUtils.clamp(lane - direction, -1, 1);
+  // LEFT is lane -1 / world X negative; RIGHT is lane +1 / world X positive.
+  const nextLane = THREE.MathUtils.clamp(lane + direction, -1, 1);
   if (nextLane !== lane) {
     lane = nextLane;
     sound('use');
@@ -956,8 +968,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) clear
 let lookId = null;
 let lastX = 0;
 let lastY = 0;
+let runnerSwipeStartX = 0;
+let runnerSwipeStartY = 0;
+let runnerSwipeMoved = false;
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (e.clientX < innerWidth * 0.42 || runnerMode) return;
+  if (runnerMode) {
+    lookId = e.pointerId;
+    runnerSwipeStartX = lastX = e.clientX;
+    runnerSwipeStartY = lastY = e.clientY;
+    runnerSwipeMoved = false;
+    renderer.domElement.setPointerCapture(lookId);
+    return;
+  }
+  if (e.clientX < innerWidth * 0.42) return;
   lookId = e.pointerId;
   lastX = e.clientX;
   lastY = e.clientY;
@@ -965,13 +988,24 @@ renderer.domElement.addEventListener('pointerdown', e => {
 });
 renderer.domElement.addEventListener('pointermove', e => {
   if (e.pointerId !== lookId) return;
+  if (runnerMode) {
+    if (Math.hypot(e.clientX - runnerSwipeStartX, e.clientY - runnerSwipeStartY) > 12) runnerSwipeMoved = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    return;
+  }
   yaw -= (e.clientX - lastX) * 0.006;
   pitch = THREE.MathUtils.clamp(pitch + (e.clientY - lastY) * 0.003, -0.12, 0.62);
   lastX = e.clientX;
   lastY = e.clientY;
 });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (e.pointerId === lookId) lookId = null;
+  if (e.pointerId !== lookId) return;
+  if (runnerMode && runnerSwipeMoved) {
+    const dx = e.clientX - runnerSwipeStartX;
+    if (Math.abs(dx) > 32) changeLane(dx > 0 ? 1 : -1);
+  }
+  lookId = null;
 });
 renderer.domElement.addEventListener('pointercancel', e => {
   if (e.pointerId === lookId) lookId = null;
@@ -1014,19 +1048,26 @@ function animate() {
       if (len > 1) { f /= len; side /= len; }
 
       const speed = crouch ? 3 : sprinting ? 9.5 : 5.3;
-      const dx = (Math.sin(yaw) * f + Math.cos(yaw) * side) * speed * dt;
-      const dz = (Math.cos(yaw) * f - Math.sin(yaw) * side) * speed * dt;
-      const nx = player.position.x + dx;
-      const nz = player.position.z + dz;
-
+      const targetVX = (Math.sin(yaw) * f + Math.cos(yaw) * side) * speed;
+      const targetVZ = (Math.cos(yaw) * f - Math.sin(yaw) * side) * speed;
+      const accel = 1 - Math.exp(-9 * dt);
+      moveVelocityX += (targetVX - moveVelocityX) * accel;
+      moveVelocityZ += (targetVZ - moveVelocityZ) * accel;
+      const dx = moveVelocityX * dt;
+      const dz = moveVelocityZ * dt;
       const previousX = player.position.x;
       const previousZ = player.position.z;
-      if (!blocked(nx, player.position.y, nz)) {
-        player.position.set(nx, player.position.y, nz);
-        movingSpeed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
-      }
+      const nx = player.position.x + dx;
+      const nz = player.position.z + dz;
+      // Resolve axes separately so sliding along a wall feels predictable.
+      if (!blocked(nx, player.position.y, player.position.z)) player.position.x = nx;
+      else moveVelocityX = 0;
+      if (!blocked(player.position.x, player.position.y, nz)) player.position.z = nz;
+      else moveVelocityZ = 0;
+      movingSpeed = Math.hypot(player.position.x - previousX, player.position.z - previousZ) / Math.max(dt, 0.001);
 
-      player.rotation.y = yaw;
+      const turnDelta = Math.atan2(Math.sin(yaw - player.rotation.y), Math.cos(yaw - player.rotation.y));
+      player.rotation.y += turnDelta * (1 - Math.exp(-12 * dt));
       distance += Math.hypot(player.position.x - previousX, player.position.z - previousZ);
       $('distance').textContent = Math.floor(distance) + ' m';
 
@@ -1087,7 +1128,7 @@ function animate() {
         player.position.x - Math.sin(yaw) * 9,
         player.position.y + 4.1 + pitch * 4.5,
         player.position.z - Math.cos(yaw) * 9
-      ), 0.12);
+      ), 1 - Math.exp(-8 * dt));
       camera.lookAt(player.position.x, player.position.y + 1.25, player.position.z);
     } else {
       energy = Math.min(100, energy + dt * 9);
@@ -1155,7 +1196,7 @@ function animate() {
       things = remainingThings;
       $('distance').textContent = Math.floor(runDist) + ' m';
       $('energyFill').style.width = energy + '%';
-      camera.position.set(player.position.x * 0.35, 5.2, 8.5);
+      camera.position.lerp(new THREE.Vector3(player.position.x * 0.35, 5.2, 8.5), 1 - Math.exp(-10 * dt));
       camera.lookAt(0, 1.2, -10);
     }
 
@@ -1187,11 +1228,16 @@ function animate() {
 }
 
 requestAnimationFrame(animate);
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+function resizeGame() {
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, isAndroid ? 1.25 : 1.5));
+  renderer.setSize(width, height, false);
+}
+addEventListener('resize', resizeGame, { passive: true });
+addEventListener('orientationchange', () => setTimeout(resizeGame, 180), { passive: true });
 </script>
 </body>
 </html>
