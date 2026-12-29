@@ -135,6 +135,7 @@ declare
   v_remaining integer;
 begin
   if v_user is null then raise exception 'Sign in required'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
   select host_id,status into v_host,v_status
   from public.te7_rooms where id=p_room for update;
   if not found then return jsonb_build_object('left',false,'reason','room_not_found'); end if;
@@ -319,7 +320,8 @@ drop policy if exists te7_objectives_read_room_members on public.te7_room_object
 create policy te7_objectives_read_room_members on public.te7_room_objectives
   for select to authenticated using (
     exists (select 1 from public.te7_room_members rm
-            where rm.room_id = room_id and rm.user_id = (select auth.uid()))
+            where rm.room_id = public.te7_room_objectives.room_id
+              and rm.user_id = (select auth.uid()))
   );
 drop policy if exists te7_seasons_read_authenticated on public.te7_seasons;
 create policy te7_seasons_read_authenticated on public.te7_seasons
@@ -617,6 +619,12 @@ begin
        or (b.blocker_id=v_inv.sender_id and b.blocked_id=v_user)) then
     raise exception 'Room invitation unavailable because one player is blocked';
   end if;
+  if exists(select 1 from public.te7_room_members rm
+            join public.te7_rooms other_room on other_room.id=rm.room_id
+            where rm.user_id=v_user and rm.room_id<>v_room.id
+              and other_room.status in ('waiting','playing')) then
+    raise exception 'Leave your current room before joining another';
+  end if;
   if exists(select 1 from public.te7_room_members
             where room_id=v_room.id and user_id=v_user) then
     update public.te7_room_invites set status='accepted' where id=p_invite;
@@ -654,6 +662,7 @@ begin
   if v_user is null then raise exception 'Sign in required'; end if;
   if p_role is null or p_role not in ('runner','hunter') then raise exception 'Invalid role'; end if;
   if p_code is null or char_length(trim(p_code))<>6 then raise exception 'Invalid room code'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
   select * into v_room from public.te7_rooms
   where room_code=upper(trim(p_code)) for update;
   if not found or v_room.status<>'waiting'
@@ -666,6 +675,12 @@ begin
       or (b.blocker_id=rm.user_id and b.blocked_id=v_user)
     where rm.room_id=v_room.id) then
     raise exception 'Room unavailable because a player is blocked';
+  end if;
+  if exists(select 1 from public.te7_room_members rm
+            join public.te7_rooms other_room on other_room.id=rm.room_id
+            where rm.user_id=v_user and rm.room_id<>v_room.id
+              and other_room.status in ('waiting','playing')) then
+    raise exception 'Leave your current room before joining another';
   end if;
   if exists(select 1 from public.te7_room_members
             where room_id=v_room.id and user_id=v_user) then
@@ -806,4 +821,31 @@ grant execute on function public.te7_join_room(text,text) to authenticated;
 grant execute on function public.te7_start_room(uuid) to authenticated;
 revoke execute on function public.te7_expire_waiting_rooms() from public, anon, authenticated;
 grant execute on function public.te7_expire_waiting_rooms() to service_role;
+
+
+
+-- Recover the signed-in player's most recent active room after an app reload.
+create or replace function public.te7_reconnect_room()
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, public, auth, private, extensions, pg_temp
+as $function$
+declare v_user uuid := auth.uid(); v_result jsonb;
+begin
+  if v_user is null then raise exception 'Sign in required'; end if;
+  select jsonb_build_object(
+    'room_id',r.id,'room_code',r.room_code,'mode',r.mode,
+    'status',r.status,'host_id',r.host_id,'max_players',r.max_players,
+    'expires_at',r.expires_at,'player_role',m.player_role,'is_ready',m.is_ready
+  ) into v_result
+  from public.te7_room_members m
+  join public.te7_rooms r on r.id=m.room_id
+  where m.user_id=v_user and r.status in ('waiting','playing')
+    and (r.status='playing' or r.expires_at is null or r.expires_at>now())
+  order by m.joined_at desc
+  limit 1;
+  return v_result;
+end;
+$function$;
+revoke execute on function public.te7_reconnect_room() from public, anon;
+grant execute on function public.te7_reconnect_room() to authenticated;
 
