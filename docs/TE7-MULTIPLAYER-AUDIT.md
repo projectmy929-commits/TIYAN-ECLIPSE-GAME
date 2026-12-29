@@ -284,3 +284,9 @@ The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket 
 - The Worker does not yet reproduce the full scene obstacle geometry server-side; speed and world bounds are checked, but obstacle bypass remains a known gameplay-validation gap.
 - Capture currently considers connected sockets. A disconnected player restores their last saved position when they reconnect, but disconnected-player grace rules and stale-member cleanup remain a separate lifecycle task.
 - No Worker runtime test, Durable Object local simulation, SQL execution, two-account room test, Android WebView test or real network-loss test was performed. GitHub static CI cannot prove a Cloudflare WebSocket connection or match finalization works end to end.
+
+### Latest automated evidence — run #76 / #77
+
+- GitHub Actions run #76 (push) and run #77 (pull request) both completed successfully on the latest PR head at the time of this audit.
+- The checks parsed both HTML inline scripts, verified social/Auth/room integration markers, checked the Worker and Pages builder JavaScript syntax, checked the SQLite Durable Object binding and no plaintext service-role var, and structurally inspected the five TE7 migration sources.
+- Results are source/static validation only. They do not execute Cloudflare Durable Objects, authenticate a real Supabase user through the Worker, execute PostgreSQL migrations, or test separate Android devices.
