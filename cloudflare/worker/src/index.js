@@ -125,7 +125,19 @@ async function verifyPlayerAndRoom(env, accessToken, roomId) {
     role: member.player_role,
     room,
     startedAt,
-    members: members.map((m) => ({ user_id: m.user_id, player_role: m.player_role })),
+    members: members
+      .map((m) => ({ user_id: m.user_id, player_role: m.player_role }))
+      .sort((a, b) => a.user_id.localeCompare(b.user_id))
+      .map((m, index, sorted) => {
+        const rank = sorted.slice(0, index).filter((prior) => prior.player_role === m.player_role).length;
+        const lane = rank % 4;
+        const row = Math.floor(rank / 4);
+        return {
+          ...m,
+          spawn_x: m.player_role === "runner" ? -5 + lane * 1.2 : 5 - lane * 1.2,
+          spawn_z: m.player_role === "runner" ? 4 + row * 1.2 : -5 - row * 1.2,
+        };
+      }),
   };
 }
 
@@ -224,11 +236,12 @@ export class RoomObject extends DurableObject {
 
     const stored = previousState ? null : await this.ctx.storage.get(`player:${userId}`);
     const canRestore = stored && Date.now() - Number(stored.savedAt || 0) < 120_000;
+    const memberSpawn = members.find((member) => member.user_id === userId);
     const state = {
       userId,
       role,
-      x: canRestore ? Number(stored.x) : previousState?.x ?? (role === "runner" ? -5 : 5),
-      z: canRestore ? Number(stored.z) : previousState?.z ?? (role === "runner" ? 4 : -5),
+      x: canRestore ? Number(stored.x) : previousState?.x ?? Number(memberSpawn.spawn_x),
+      z: canRestore ? Number(stored.z) : previousState?.z ?? Number(memberSpawn.spawn_z),
       energy: canRestore ? Number(stored.energy) : previousState?.energy ?? 100,
       seq: previousState?.seq ?? 0,
       lastMoveAt: Date.now(),
