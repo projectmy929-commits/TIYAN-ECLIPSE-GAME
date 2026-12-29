@@ -229,6 +229,10 @@ create index if not exists te7_room_invites_receiver_created_idx
 -- validate auth.uid() and perform narrowly scoped writes.
 drop policy if exists te7_requests_send on public.te7_friend_requests;
 revoke insert, update, delete on public.te7_friend_requests from public, anon, authenticated;
+revoke insert, update, delete on public.te7_friendships,
+  public.te7_rooms, public.te7_room_members,
+  public.te7_game_state, public.te7_player_states
+  from public, anon, authenticated;
 revoke insert, update, delete on public.te7_room_invites from public, anon, authenticated;
 revoke insert, update, delete on public.te7_blocks from public, anon, authenticated;
 revoke insert, update, delete on public.te7_player_reports from public, anon, authenticated;
