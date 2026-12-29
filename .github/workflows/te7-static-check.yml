@@ -12,6 +12,9 @@ on:
       - "runner-vs-hunter.html"
       - "supabase/migrations/**"
       - "scripts/te7-static-check.mjs"
+      - "cloudflare/worker/**"
+      - "wrangler.toml"
+      - "scripts/build-cloudflare-pages.mjs"
       - ".github/workflows/te7-static-check.yml"
 
 permissions:
