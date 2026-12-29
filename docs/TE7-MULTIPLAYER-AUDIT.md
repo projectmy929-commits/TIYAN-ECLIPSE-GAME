@@ -2,7 +2,7 @@
 
 Audit date: 2026-12-30  
 Target Supabase project: Mechanical-PAHU-Hub  
-Working branch: \`te7/multiplayer-audit-hardening\`  
+Working branch: `te7/multiplayer-audit-hardening`  
 Pull request: Draft PR #3  
 Scope: TE7-only implementation and read-only production inspection. No PAHU tables, policies, records, or Edge Functions were changed.
 
@@ -12,17 +12,17 @@ Scope: TE7-only implementation and read-only production inspection. No PAHU tabl
 
 The live project was inspected read-only. Existing TE7 tables at audit time:
 
-- \`te7_profiles\` — permanent 12-digit player UID and display name
-- \`te7_friend_requests\`, \`te7_friendships\`
-- \`te7_rooms\`, \`te7_room_members\`, \`te7_room_invites\`
-- \`te7_game_state\`, \`te7_player_states\`
+- `te7_profiles` — permanent 12-digit player UID and display name
+- `te7_friend_requests`, `te7_friendships`
+- `te7_rooms`, `te7_room_members`, `te7_room_invites`
+- `te7_game_state`, `te7_player_states`
 
 All eight existing tables had RLS enabled. Their row counts were zero during the audit, and the Supabase Auth user count was zero. The UID sequence was configured for 12-digit values. An Auth insert trigger creates a TE7 profile. Existing room constraints support duo (2 players) and squad (up to 8 players). Relevant TE7 tables were included in Realtime publication.
 
-The production migration history contains the TE7 core migrations through \`20261229190117_te7_online_round_finish_and_role_swap\`. Neither feature-branch migration below is present in production migration history:
+The production migration history contains the TE7 core migrations through `20261229190117_te7_online_round_finish_and_role_swap`. Neither feature-branch migration below is present in production migration history:
 
-- \`20261230120000_te7_server_authoritative_actions.sql\`
-- \`20261230143000_te7_social_room_lifecycle.sql\`
+- `20261230120000_te7_server_authoritative_actions.sql`
+- `20261230143000_te7_social_room_lifecycle.sql`
 
 No SQL migration or production table change was applied during this phase.
 
@@ -30,7 +30,7 @@ No SQL migration or production table change was applied during this phase.
 
 ### 2.1 Social system
 
-Both \`index.html\` and \`runner-vs-hunter.html\` now contain UI wiring for:
+Both `index.html` and `runner-vs-hunter.html` now contain UI wiring for:
 
 - 12-digit UID search and server-validated friend request submission
 - Incoming accept/decline and outgoing cancellation
@@ -42,7 +42,7 @@ Both \`index.html\` and \`runner-vs-hunter.html\` now contain UI wiring for:
 - Display-name editing
 - Inline success/error status messages and confirmation prompts
 
-The UI uses the new \`te7_send_friend_request\` RPC instead of directly inserting into \`te7_friend_requests\`.
+The UI uses the new `te7_send_friend_request` RPC instead of directly inserting into `te7_friend_requests`.
 
 The Phase 2 migration adds or replaces TE7 RPCs for request send/cancel/accept/decline, friend removal, block/unblock, reporting, and invite send/accept/decline. The intended server-side limits are 20 outgoing friend requests per hour and 5 reports per 10 minutes per reporter; report details are limited to 500 characters. Pair-level advisory locks and partial unique indexes are intended to make duplicate requests/invites deterministic.
 
@@ -50,14 +50,14 @@ The Phase 2 migration adds or replaces TE7 RPCs for request send/cancel/accept/d
 
 The Phase 2 migration adds:
 
-- \`te7_rooms.expires_at\` with a 30-minute waiting-room lifetime
-- A five-minute \`pg_cron\` cleanup job named \`te7-expire-waiting-rooms\`
+- `te7_rooms.expires_at` with a 30-minute waiting-room lifetime
+- A five-minute `pg_cron` cleanup job named `te7-expire-waiting-rooms`
 - Server-validated room join/invite acceptance with status, expiry, capacity and block checks
 - Per-player membership locks to serialize room creation/join/leave/invite acceptance and prevent a player from joining multiple active rooms through the new RPC paths
 - Idempotent same-room joins and pending invite handling
 - Safe leave behavior, host transfer to the earliest remaining member, and empty-room closure
 - Active-match leave handling: if a team becomes empty, the round is ended and the lobby is returned to a waiting state; otherwise the match is allowed to continue
-- \`te7_reconnect_room()\` so a signed-in player can restore their latest active room after reload
+- `te7_reconnect_room()` so a signed-in player can restore their latest active room after reload
 
 The client now shows room status, player count, host, ready state and waiting-room expiry. It includes a leave-room action and calls the reconnect RPC after sign-in.
 
@@ -67,7 +67,7 @@ The client now shows room status, player count, host, ready state and waiting-ro
 
 The Phase 2 SQL source contains:
 
-- RLS-enabled \`te7_blocks\` and \`te7_player_reports\`
+- RLS-enabled `te7_blocks` and `te7_player_reports`
 - Direct client DML revocations for social writes and authoritative room/game/player state; mutations are routed through narrow SECURITY DEFINER RPCs
 - Pinned search paths for TE7 SECURITY DEFINER functions
 - Explicit PUBLIC/anon execution revocations and authenticated/service-role grants according to function purpose
@@ -75,7 +75,7 @@ The Phase 2 SQL source contains:
 - Input validation, self-action rejection, rate limits and row/pair locks
 - A qualified outer-table reference in the room-objective read policy
 
-The Phase 1 movement migration was also adjusted so a client returning from a long background pause does not remain movement-locked, while elapsed movement time is clamped to avoid granting a large position jump. The legacy client-supplied \`te7_finish_room\` result RPC is revoked rather than being exposed to the service role.
+The Phase 1 movement migration was also adjusted so a client returning from a long background pause does not remain movement-locked, while elapsed movement time is clamped to avoid granting a large position jump. The legacy client-supplied `te7_finish_room` result RPC is revoked rather than being exposed to the service role.
 
 **Important:** these are source-level protections until the migrations are run in an isolated database and reviewed against the resulting catalog. Live production grants/policies remain at their pre-Phase-2 state because migrations were deliberately not applied.
 
@@ -85,12 +85,13 @@ The Phase 2 migration prepares the following TE7-only tables:
 
 | Table | Purpose | Current status |
 |---|---|---|
-| \`te7_match_history\` | Match outcome and summary | Schema only |
-| \`te7_match_participants\` | Per-player role and stats | Schema only |
-| \`te7_player_achievements\` | Achievement progress/unlocks | Schema only |
-| \`te7_room_objectives\` | Squad/team objective progress | Schema only |
-| \`te7_seasons\` | Seasonal event configuration | Schema only |
-| \`te7_player_activity\` | Friend-visible activity feed records | Schema only |
+| `te7_match_history` | Match outcome and summary | Schema only |
+| `te7_match_participants` | Per-player role and stats | Schema only |
+| `te7_player_achievements` | Achievement progress/unlocks | Schema only |
+| `te7_room_objectives` | Squad/team objective progress | Schema only |
+| `te7_room_team_scores` | Per-team score and round statistics | Schema only |
+| `te7_seasons` | Seasonal event configuration | Schema only |
+| `te7_player_activity` | Friend-visible activity feed records | Schema only |
 
 RLS and scoped read policies are defined for these tables. No gameplay write APIs, scoring loop, activity publisher, achievements engine, season scheduler, or admin moderation dashboard has been implemented. These features must be presented as **future architecture**, not working multiplayer features. Profile editing currently covers display name only; avatar upload/customization is not implemented.
 
@@ -112,16 +113,16 @@ The game remains HTML/Three.js rather than a native Android APK. These changes h
 
 ## 5. Files changed on the feature branch
 
-- \`.github/workflows/te7-static-check.yml\` — branch/PR static-check workflow
-- \`scripts/te7-static-check.mjs\` — inline JavaScript syntax and integration-marker checks
-- \`docs/TE7-MULTIPLAYER-AUDIT.md\` — this audit and Phase 2 report
-- \`index.html\` — social, room and Android browser lifecycle wiring
-- \`runner-vs-hunter.html\` — matching social, room and Android browser lifecycle wiring
-- \`supabase/functions/te7-game-action/index.ts\` — Phase 1 JWT-protected server action already on this branch
-- \`supabase/migrations/20261230120000_te7_server_authoritative_actions.sql\`
-- \`supabase/migrations/20261230143000_te7_social_room_lifecycle.sql\`
+- `.github/workflows/te7-static-check.yml` — branch/PR static-check workflow
+- `scripts/te7-static-check.mjs` — inline JavaScript syntax and integration-marker checks
+- `docs/TE7-MULTIPLAYER-AUDIT.md` — this audit and Phase 2 report
+- `index.html` — social, room and Android browser lifecycle wiring
+- `runner-vs-hunter.html` — matching social, room and Android browser lifecycle wiring
+- `supabase/functions/te7-game-action/index.ts` — Phase 1 JWT-protected server action already on this branch
+- `supabase/migrations/20261230120000_te7_server_authoritative_actions.sql`
+- `supabase/migrations/20261230143000_te7_social_room_lifecycle.sql`
 
-All new public database references in the two migrations use the \`te7_\` namespace. Both migrations remain files on the feature branch only.
+All new public database references in the two migrations use the `te7_` namespace. Both migrations remain files on the feature branch only.
 
 ## 6. Test evidence
 
@@ -129,13 +130,13 @@ All new public database references in the two migrations use the \`te7_\` namesp
 
 | Check | Result |
 |---|---|
-| JavaScript parser compile of inline scripts in \`index.html\` | PASS — 4 scripts |
-| JavaScript parser compile of inline scripts in \`runner-vs-hunter.html\` | PASS — 3 scripts |
+| JavaScript parser compile of inline scripts in `index.html` | PASS — 4 scripts |
+| JavaScript parser compile of inline scripts in `runner-vs-hunter.html` | PASS — 3 scripts |
 | Duplicate HTML IDs | PASS — none found |
 | Required social/room/reconnect markers in both HTML files | PASS |
-| Direct client insert into \`te7_friend_requests\` | PASS — not present |
+| Direct client insert into `te7_friend_requests` | PASS — not present |
 | Service-role key marker in client HTML | PASS — not present |
-| Public SQL references outside \`te7_\` namespace | PASS — none found by structural scan |
+| Public SQL references outside `te7_` namespace | PASS — none found by structural scan |
 | GitHub Actions static workflow | Added; no completed run was visible at report time |
 
 These are parser/structural checks. They are not browser, game-engine, PostgreSQL execution, RLS integration, or device tests.
@@ -158,7 +159,7 @@ No isolated Supabase database was available for applying and rolling back the mi
 
 ## 7. Known limitations and release blockers
 
-1. **Production migration not applied.** Branch frontend depends on the new RPCs and \`expires_at\`; deploying HTML without the matching database migration will cause missing-RPC/column failures. Deploy frontend and migrations as one controlled release.
+1. **Production migration not applied.** Branch frontend depends on the new RPCs and `expires_at`; deploying HTML without the matching database migration will cause missing-RPC/column failures. Deploy frontend and migrations as one controlled release.
 2. **No isolated SQL validation.** Function syntax, migration ordering, catalog grants, policies and cron creation still need a disposable test database.
 3. **No real accounts/devices.** Production currently had zero Auth users during inspection; no end-to-end or two-device evidence exists.
 4. **Disconnect grace policy missing.** A hard network loss keeps room membership for reconnect; no heartbeat expiry or automatic stale-member removal is implemented.
@@ -181,7 +182,7 @@ Before changing PR #3 from draft or applying any production migration:
 
 ## 9. Project protection record
 
-- No change was made to \`main\`.
+- No change was made to `main`.
 - No PR merge or production release was performed.
 - No production migration was applied.
 - No PAHU table, record, policy or existing PAHU Edge Function was changed.
