@@ -433,6 +433,7 @@ begin
 end;
 $function$;
 
+
 create or replace function public.te7_accept_friend_request(p_request uuid)
 returns boolean language plpgsql security definer
 set search_path = pg_catalog, public, auth, private, extensions, pg_temp
@@ -440,26 +441,32 @@ as $function$
 declare v_user uuid := auth.uid(); v_sender uuid; v_receiver uuid;
 begin
   if v_user is null then raise exception 'Sign in required'; end if;
+  -- Acquire the same canonical pair lock as send/block/remove before locking the request row.
   select sender_id,receiver_id into v_sender,v_receiver
-  from public.te7_friend_requests
-  where id=p_request and receiver_id=v_user and status='pending'
-  for update;
+    from public.te7_friend_requests
+    where id=p_request and receiver_id=v_user and status='pending';
   if not found then raise exception 'Request not found or already handled'; end if;
   perform pg_advisory_xact_lock(hashtextextended(least(v_user,v_sender)::text || ':' ||
     greatest(v_user,v_sender)::text,0));
+  select sender_id,receiver_id into v_sender,v_receiver
+    from public.te7_friend_requests
+    where id=p_request and receiver_id=v_user and status='pending'
+    for update;
+  if not found then raise exception 'Request not found or already handled'; end if;
   if exists(select 1 from public.te7_blocks b
             where (b.blocker_id=v_user and b.blocked_id=v_sender)
                or (b.blocker_id=v_sender and b.blocked_id=v_user)) then
     raise exception 'Friend request unavailable because one player is blocked';
   end if;
   update public.te7_friend_requests set status='accepted'
-  where id=p_request and receiver_id=v_user and status='pending';
+    where id=p_request and receiver_id=v_user and status='pending';
   insert into public.te7_friendships(user_low,user_high)
-  values(least(v_sender,v_receiver),greatest(v_sender,v_receiver))
-  on conflict do nothing;
+    values(least(v_sender,v_receiver),greatest(v_sender,v_receiver))
+    on conflict do nothing;
   return true;
 end;
 $function$;
+
 
 create or replace function public.te7_decline_friend_request(p_request uuid)
 returns boolean language plpgsql security definer
@@ -631,7 +638,8 @@ begin
   if exists(select 1 from public.te7_room_members rm
             join public.te7_rooms other_room on other_room.id=rm.room_id
             where rm.user_id=v_user and rm.room_id<>v_room.id
-              and other_room.status in ('waiting','playing')) then
+              and (other_room.status='playing' or (other_room.status='waiting' and
+                (other_room.expires_at is null or other_room.expires_at>now())))) then
     raise exception 'Leave your current room before joining another';
   end if;
   if exists(select 1 from public.te7_room_members
@@ -872,7 +880,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(v_user::text || ':te7-room-membership',0));
   if exists(select 1 from public.te7_room_members rm
             join public.te7_rooms r on r.id=rm.room_id
-            where rm.user_id=v_user and r.status in ('waiting','playing')) then
+            where rm.user_id=v_user and (r.status='playing' or (r.status='waiting' and (r.expires_at is null or r.expires_at>now())))) then
     raise exception 'Leave your current room before creating another';
   end if;
   if p_mode is null or p_mode not in ('duo','squad') then raise exception 'Invalid mode'; end if;
