@@ -58,15 +58,15 @@ jobs:
       - name: Install and check Wrangler
         run: npx --yes wrangler@4.177.0 --version
 
+      - name: Deploy the room Worker preview
+        run: npx --yes wrangler@4.177.0 deploy --name "$WORKER_NAME"
+
       - name: Configure the Worker-only Supabase secret
         shell: bash
         run: |
           set -euo pipefail
           printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" |
             npx --yes wrangler@4.177.0 secret put SUPABASE_SERVICE_ROLE_KEY --name "$WORKER_NAME"
-
-      - name: Deploy the room Worker preview
-        run: npx --yes wrangler@4.177.0 deploy --name "$WORKER_NAME"
 
       - name: Build static game pages for preview
         env:
