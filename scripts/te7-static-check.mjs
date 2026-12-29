@@ -69,6 +69,7 @@ for (const marker of [
   "Verified player is not in the current room snapshot", "speed * elapsed + 0.25"
 ]) assert.ok(worker.includes(marker), "Cloudflare Worker missing " + marker);
 assert.ok(!worker.includes("te7-game-action"), "Worker still references the legacy movement Edge Function");
+assert.ok(worker.includes('SUPABASE_URL.replace(/\\/$/, "")'), "Round-result endpoint must trim one trailing slash from SUPABASE_URL");
 const wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");
 assert.match(wrangler, /new_sqlite_classes\s*=\s*\["RoomObject"\]/, "SQLite Durable Object migration missing");
 assert.ok(!wrangler.includes("SUPABASE_SERVICE_ROLE_KEY ="), "Service-role key must not be a Wrangler plaintext var");
