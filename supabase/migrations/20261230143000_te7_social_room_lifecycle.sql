@@ -900,3 +900,27 @@ begin
     'mode',p_mode,'max_players',v_max);
 end;
 $function$;
+
+
+-- Explicit per-team score and round-statistics container for duo/squad modes.
+create table if not exists public.te7_room_team_scores (
+  room_id uuid not null references public.te7_rooms(id) on delete cascade,
+  team_key text not null check (char_length(team_key) between 1 and 32),
+  score integer not null default 0 check (score >= 0),
+  stats jsonb not null default '{}'::jsonb
+    check (jsonb_typeof(stats) = 'object'),
+  updated_at timestamptz not null default now(),
+  primary key (room_id,team_key)
+);
+alter table public.te7_room_team_scores enable row level security;
+drop policy if exists te7_team_scores_read_room_members on public.te7_room_team_scores;
+create policy te7_team_scores_read_room_members on public.te7_room_team_scores
+  for select to authenticated using (
+    exists (select 1 from public.te7_room_members rm
+            where rm.room_id = public.te7_room_team_scores.room_id
+              and rm.user_id = (select auth.uid()))
+  );
+revoke all on public.te7_room_team_scores from public, anon, authenticated;
+grant select on public.te7_room_team_scores to authenticated;
+create index if not exists te7_team_scores_room_idx
+  on public.te7_room_team_scores(room_id);
