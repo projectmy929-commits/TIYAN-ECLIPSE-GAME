@@ -1,0 +1,114 @@
+name: Deploy TIYAN-ECLIPSE Free Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_mode:
+        description: "Solo needs only Cloudflare Pages; online also deploys the room Worker"
+        required: true
+        type: choice
+        options:
+          - solo-preview
+          - online-preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiyan-eclipse-cloudflare-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    if: github.ref == 'refs/heads/te7/multiplayer-audit-hardening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+      WORKER_NAME: tiyan-eclipse-room-transport-preview
+      PAGES_PROJECT_NAME: tiyan-eclipse-game-preview
+    steps:
+      - name: Checkout selected feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: te7/multiplayer-audit-hardening
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Cloudflare Pages credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Check online Worker credentials
+        if: inputs.deploy_mode == 'online-preview'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_SERVICE_ROLE_KEY CLOUDFLARE_WORKERS_SUBDOMAIN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret/variable: $name"
+              exit 1
+            fi
+          done
+          if [[ ! "$CLOUDFLARE_WORKERS_SUBDOMAIN" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::CLOUDFLARE_WORKERS_SUBDOMAIN must be the workers.dev subdomain only."
+            exit 1
+          fi
+
+      - name: Install and check Wrangler
+        run: npx --yes wrangler@4.177.0 --version
+
+      - name: Deploy the room Worker preview
+        if: inputs.deploy_mode == 'online-preview'
+        run: npx --yes wrangler@4.177.0 deploy --name "$WORKER_NAME"
+
+      - name: Configure the Worker-only Supabase secret
+        if: inputs.deploy_mode == 'online-preview'
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" |
+            npx --yes wrangler@4.177.0 secret put SUPABASE_SERVICE_ROLE_KEY --name "$WORKER_NAME"
+
+      - name: Build static game pages for preview
+        env:
+          TE7_ROOM_WORKER_URL: ${{ inputs.deploy_mode == 'online-preview' && format('https://tiyan-eclipse-room-transport-preview.{0}.workers.dev', vars.CLOUDFLARE_WORKERS_SUBDOMAIN) || '' }}
+        run: node scripts/build-cloudflare-pages.mjs
+
+      - name: Ensure the Pages preview project exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o /tmp/te7-pages-project.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PAGES_PROJECT_NAME")"
+          if [[ "$status" == "404" ]]; then
+            npx --yes wrangler@4.177.0 pages project create "$PAGES_PROJECT_NAME" --production-branch main
+          elif [[ "$status" != "200" ]]; then
+            cat /tmp/te7-pages-project.json
+            echo "::error::Could not inspect Cloudflare Pages project (HTTP $status)."
+            exit 1
+          fi
+
+      - name: Deploy the Pages preview branch
+        run: npx --yes wrangler@4.177.0 pages deploy dist --project-name "$PAGES_PROJECT_NAME" --branch te7-preview
+
+      - name: Check Worker health endpoint
+        if: inputs.deploy_mode == 'online-preview'
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-delay 2 --retry-all-errors --fail \
+            "https://$WORKER_NAME.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev/health"

@@ -194,3 +194,143 @@ Before changing PR #3 from draft or applying any production migration:
 - No PAHU table, record, policy or existing PAHU Edge Function was changed.
 - The service-role key remains server-side in the existing Edge Function environment; it is not present in either game HTML file.
 - Draft PR #3 remains the review boundary for this feature branch.
+
+## 9. Phase 2 follow-up — free-stack review and room-block race fix (2026-12-30)
+
+### Repository state correction
+
+PR #3 was already merged into `main` before this follow-up session, and its original head branch had been deleted. To honor the instruction not to edit `main`, the working branch `te7/multiplayer-audit-hardening` was recreated from the merged `main` state. All follow-up changes in this section are on that feature branch only. No new merge or release was performed.
+
+### New security finding and source fix
+
+The original `te7_accept_room_invite` checked whether the invite recipient was blocked by the invite sender, but it did not check whether the recipient had blocked (or was blocked by) another current room member. The room-code join RPC already checked all current members. That mismatch could let an invite bypass the room-wide block rule.
+
+New migration:
+- `supabase/migrations/20261230170000_te7_room_block_race_guard.sql`
+
+It replaces only the TE7 invite-accept and room-code-join RPCs. Both functions now:
+- Acquire the recipient's room-membership lock.
+- Acquire canonical pair locks against the current room members (and invite sender).
+- Lock the room row only after pair locks, avoiding the pair-lock/room-lock inversion.
+- Re-check the room membership snapshot after the room row is locked; if it changed, the action fails safely and asks the player to retry.
+- Reject entry if any current room member has a block relationship with the joining player.
+- Preserve room expiry, capacity, duplicate-join, current-room and inviter-membership checks.
+- Explicitly revoke public/anon execution and grant the RPCs to authenticated users.
+
+The change is a source-level fix only. The migration has not been applied to Supabase production and has not been executed in a disposable PostgreSQL database.
+
+### Free-only platform review
+
+- Keep the existing Supabase Free project for Auth, player profiles, friends and room setup while usage stays within its free quotas.
+- Use Cloudflare Pages Free for static HTML/Three.js hosting; the documented limits include 20,000 files per site and 25 MiB per file.
+- Do not use the current per-160ms Edge Function movement loop as a long-term free-tier architecture. It invokes the Edge Function roughly 6.25 times per active player per second, which can exceed free invocation quotas quickly. Realtime message quotas also make constant per-frame database broadcasts unsuitable for sustained free use.
+- A peer-to-peer WebRTC data channel is a possible future movement transport that reduces server movement traffic, but it requires signaling and STUN/TURN connectivity; direct peer connections are not guaranteed on every network. It is not implemented or tested in this phase.
+
+### Additional checks
+
+- The static checker now includes the new migration and asserts the all-member block check, canonical pair-lock serialization, membership snapshot re-check, and RPC execute grants.
+- Both game entry pages still expose matching social and room function names and the same backend integration markers.
+- No SQL execution, two-account test, Android/WebView test, or network reconnection test was performed in this follow-up.
+
+### CI follow-up correction
+
+The first GitHub Actions runs for this follow-up (run #47 and run #48) failed in the newly added static-check assertions because the regex literals were over-escaped. The HTML syntax/integration checks and the first three migration structural checks had passed before that assertion failure. The regex source was corrected in subsequent branch commits. A direct source-level evaluation of all seven new migration assertions now returns true, but no new GitHub Actions run has been recorded for the corrected head commit yet. Therefore the latest CI status is **not verified green**.
+
+## 10. Cloudflare Durable Object movement transport (2026-12-30)
+
+### Source implementation on the feature branch
+
+The game movement path has been changed from Supabase Edge Function calls / Supabase player-state rows to a Cloudflare room WebSocket:
+
+- `cloudflare/worker/src/index.js` exposes `/room/{room UUID}` and maps each room UUID to one `RoomObject` using `ROOMS.idFromName(roomId)`.
+- `wrangler.toml` configures a SQLite-backed Durable Object class. SQLite is the Durable Objects storage backend available on Cloudflare Workers Free.
+- The Worker validates the caller's Supabase access token through `/auth/v1/user`, then checks the room status, membership, role, match state, capacity and current block relationships using the Supabase Data API. It removes the browser bearer token before forwarding the WebSocket request to the Durable Object.
+- The Durable Object uses the Hibernation WebSocket API. Per-socket attachments hold live position, energy, role and sequence state; the last position is persisted on disconnect for a two-minute reconnect restore window.
+- The clients send only changed positions, with a 100 ms minimum interval (maximum 10 updates/second per active moving player). Supabase Realtime player-position subscriptions and the `te7-game-action` Edge Function call have been removed from both HTML game clients. Supabase Realtime remains only for low-frequency room/lobby/match-state changes and global presence.
+- The server checks map bounds, packet sequence, per-socket update rate, movement distance, sprint state and stamina. This is a basic anti-teleport layer, not a complete anti-cheat or obstacle-collision simulation.
+- A Durable Object alarm handles the match timeout even when no player is moving. Capture is checked against live connected Runner/Hunter positions.
+- The Durable Object calls `te7_server_finish_round` using the server-only Supabase service-role secret. The browser never receives that secret.
+- `supabase/functions/te7-game-action/index.ts` is now a retired 410 stub in branch source. Existing deployed Edge Function code is not changed until a separately approved deployment.
+- `scripts/build-cloudflare-pages.mjs` copies only `index.html` and `runner-vs-hunter.html` to `dist/` and injects the public `TE7_ROOM_WORKER_URL` Pages build variable. The game refuses to start online until a Worker URL is configured, avoiding a fake online session.
+- `20261230180000_te7_durable_object_result_only.sql` revokes the old movement RPC and client result RPC and keeps `te7_server_finish_round` service-role-only. It is not applied to production.
+
+### Free-tier pricing and quota verification
+
+Official provider documentation was checked on 2026-12-30:
+
+- Cloudflare Durable Objects Free includes 100,000 requests/day. A WebSocket connection counts as a request; incoming WebSocket messages are counted at a 20:1 ratio for billing; outgoing WebSocket messages and protocol pings are free. SQLite DOs are required for Free. Hibernation avoids billable duration while the object is idle and eligible to hibernate. References: https://developers.cloudflare.com/durable-objects/platform/pricing/ and https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+- Supabase Realtime Free currently lists 200 concurrent connections and 100 messages/second. Broadcast counts one sent message plus one message per subscribed recipient. The Free monthly message quota is 2 million. References: https://supabase.com/docs/guides/realtime/limits, https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages and https://supabase.com/docs/guides/realtime/pricing
+
+Free-tier capacity warning (assuming every connected player is continuously moving at the 10 Hz maximum, not merely connected):
+
+| Room load | Incoming WS messages | DO request-equivalent/day |
+|---|---:|---:|
+| 1v1, 2 players | 20/sec | ~86,400 |
+| Squad, 8 players | 80/sec | ~345,600 |
+
+The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket upgrades, alarms, other rooms and other Worker traffic add usage; all room objects share the account's daily allowance. Thus the 1v1 upper-bound example is close to the 100,000/day limit, and an always-moving 8-player squad at 10 Hz exceeds it. The earlier estimate of roughly 54,000/day applies to 12.5 incoming messages/second, not 20 messages/second. Do not promise unlimited free 8-player sessions.
+
+### Required deployment sequence and blockers
+
+1. Configure Cloudflare Worker secret `SUPABASE_SERVICE_ROLE_KEY` using Wrangler's secret prompt. Never put it in source, `wrangler.toml` vars, Pages build variables, HTML or browser storage.
+2. Deploy the Worker and confirm its `/health` response.
+3. Configure Cloudflare Pages from the repository with build command `node scripts/build-cloudflare-pages.mjs`, output `dist`, and build variable `TE7_ROOM_WORKER_URL` set to the public Worker origin. Rebuild the pages.
+4. Validate migrations `20261230120000`, `20261230143000`, `20261230150000`, `20261230170000`, then `20261230180000` in a disposable database, in that order. The new result-only migration depends on the earlier server-result RPC.
+5. Test two separate accounts on two Android devices, then test squad behavior, disconnect/reconnect, timeout, capture, and usage accounting.
+6. Only after those gates, separately approve and deploy production migrations / frontend. No Cloudflare deployment, Supabase migration or live Edge Function update was performed in this work session.
+
+### Remaining technical limitations
+
+- The Worker does not yet reproduce the full scene obstacle geometry server-side; speed and world bounds are checked, but obstacle bypass remains a known gameplay-validation gap.
+- Capture currently considers connected sockets. A disconnected player restores their last saved position when they reconnect, but disconnected-player grace rules and stale-member cleanup remain a separate lifecycle task.
+- No Worker runtime test, Durable Object local simulation, SQL execution, two-account room test, Android WebView test or real network-loss test was performed. GitHub static CI cannot prove a Cloudflare WebSocket connection or match finalization works end to end.
+
+### Latest automated evidence — run #78 / #79
+
+- GitHub Actions run #78 (push) and run #79 (pull request) both completed successfully on the current PR head.
+- The checks parsed both HTML inline scripts, verified social/Auth/room integration markers, checked the Worker and Pages builder JavaScript syntax, checked the SQLite Durable Object binding and no plaintext service-role var, and structurally inspected the five TE7 migration sources.
+- Results are source/static validation only. They do not execute Cloudflare Durable Objects, authenticate a real Supabase user through the Worker, execute PostgreSQL migrations, or test separate Android devices.
+
+## 11. Follow-up hardening and Eclipse Pass concept (2026-12-30)
+
+- Durable Object now rejects malformed or duplicate member snapshots, requires 2–8 valid player UUIDs with valid roles, and confirms the connecting player is present with the same role as the verified Supabase membership.
+- Movement distance tolerance was reduced from 0.65 to 0.25 world units per accepted packet. This tightens the basic speed check but may require tuning against real Android network jitter; no device latency test has been performed.
+- Both game lobby HTML files now show an **Eclipse Pass — Coming Soon** concept. The core game and all modes remain free in the proposal. The pass is cosmetic-only (outfits, skins, profile frames and seasonal rewards), with no movement, damage or competitive advantage. The UI explicitly says payments are inactive. No billing SDK, payment gateway, subscription table, charge or paid access gate has been added.
+- Static CI assertions now check the subscription prototype is clearly non-operational and that the stricter room snapshot / movement checks remain present.
+
+### Latest follow-up CI — run #88
+
+GitHub Actions pull-request run #88 completed successfully on the follow-up code commit. It includes the updated HTML integration assertions, subscription-prototype non-payment assertions, Worker source syntax and security-marker checks, and structural migration checks. Push run #87 was still in progress at the last status check. These remain static checks only.
+
+## 11. Production database readiness check (2026-12-30)
+
+A fresh read-only catalog query against the current `Mechanical-PAHU-Hub` production project found only these TE7 public RPCs: friend accept/decline, room create/join/start, room invite send/accept, profile signup trigger, and legacy `te7_finish_room`. It did not find `te7_ensure_profile`, the current Phase 2 friend/block/report/leave/reconnect RPC set, `te7_apply_player_move`, or `te7_server_finish_round`. The Supabase migration history also has no entries for the Phase 1/2 migration files dated 2026-12-30.
+
+This means:
+- The guest solo mode in the HTML does not need Supabase and can be used once the static game page is hosted.
+- Signed-in social/lobby functions will fail against the current production schema until the missing TE7 migrations are applied.
+- The Cloudflare Worker can validate active room membership only when the room schema is populated, but it cannot finalize a match in production until `te7_server_finish_round` exists.
+- The migration set must be validated in a disposable PostgreSQL database and explicitly approved before production application. No production migration was run in this session.
+
+### Manual preview deployment
+
+Added `.github/workflows/deploy-te7-cloudflare-preview.yml`. It is a manual workflow dispatch restricted to `te7/multiplayer-audit-hardening`; it can deploy either a solo-only static Pages preview or an online Worker+Pages preview. It never applies Supabase migrations.
+
+**Solo preview (Cloudflare Pages only)** requires:
+- GitHub Actions secret `CLOUDFLARE_API_TOKEN` with Account Settings:Read and Cloudflare Pages:Edit.
+- GitHub Actions secret `CLOUDFLARE_ACCOUNT_ID`.
+
+It builds the two game HTML pages with no Worker URL. The guest solo mode works without Supabase account or social RPCs; online room controls will show the Worker-not-configured message.
+
+**Online preview (Worker + Pages)** additionally requires:
+- GitHub Actions secret `SUPABASE_SERVICE_ROLE_KEY` (legacy service_role JWT key; set it only in GitHub Secrets, never in chat or repository files).
+- GitHub Actions variable `CLOUDFLARE_WORKERS_SUBDOMAIN` containing the account's `workers.dev` subdomain only.
+- Cloudflare Workers Scripts:Edit permission on the API token.
+
+The online preview deploys to `tiyan-eclipse-room-transport-preview` and `tiyan-eclipse-game-preview`. Do not run online preview until the TE7 database migrations are approved and applied in the correct order; current production does not have the required Phase 1/2 RPCs. It is not run automatically and has not been run because no Cloudflare account/API credentials are connected to this session. The service-role key must not be pasted into a GitHub issue, pull-request comment or chat message.
+
+### Latest CI and deployment readiness (run #116)
+
+- GitHub Actions run #114 completed successfully on the branch head after adding the solo/online manual preview workflow and deterministic spawn/reconnect assertions.
+- The manual workflow exposes `solo-preview` and `online-preview`; it is not automatic and no Cloudflare deployment has been run.
+- The production database catalog audit above remains the blocker to signed-in online play. Production migrations remain unapplied.
