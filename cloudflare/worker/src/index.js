@@ -233,6 +233,7 @@ export class RoomObject extends DurableObject {
     const meta = await this.ctx.storage.get(matchKey);
     if (!meta || meta.startedAt !== startedAt) {
       const nextMeta = {
+        roomId,
         startedAt,
         durationMs,
         mode: request.headers.get("x-te7-room-mode") || "duo",
@@ -379,7 +380,7 @@ export class RoomObject extends DurableObject {
           authorization: `Bearer ${this.env.SUPABASE_SERVICE_ROLE_KEY}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ p_room: this.roomIdFromSockets(), p_reason: reason }),
+        body: JSON.stringify({ p_room: meta.roomId, p_reason: reason }),
       },
     );
     if (!response.ok) {
@@ -395,11 +396,6 @@ export class RoomObject extends DurableObject {
     this.broadcast({ type: "round_finished", result: result.result, reason });
   }
 
-  roomIdFromSockets() {
-    const first = this.ctx.getWebSockets()[0];
-    const state = first?.deserializeAttachment();
-    return state?.roomId || this.currentRoomId || null;
-  }
 
   async alarm() {
     const meta = await this.ctx.storage.get("match");
