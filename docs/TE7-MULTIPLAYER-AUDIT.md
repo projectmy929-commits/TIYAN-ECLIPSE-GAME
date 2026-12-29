@@ -35,6 +35,13 @@ The frontend uses a Supabase publishable key, not a service-role key. The publis
 6. **Security lint warnings:** five RLS init-plan warnings and eight authenticated-executable SECURITY DEFINER function warnings were reported. SECURITY DEFINER is not automatically a vulnerability; each function's auth checks, search_path, grants, and intended caller need review before changing privileges.
 7. **Performance:** the browser sends player-state updates approximately every 120 ms. This should be rate-limited and load-tested before public use.
 
+## Stage 1 implementation status
+
+- Added a JWT-protected `te7-game-action` Edge Function; deployment is active at version 2. It uses the service-role key only inside the server runtime.
+- Added a migration that removes direct authenticated writes to `te7_player_states`, adds an atomic per-player movement RPC with speed/stamina/world-obstacle validation, adds server-side round finalization, and revokes the legacy client-supplied result RPC from authenticated users.
+- Updated both HTML entry files on the feature branch to send online movement through the Edge Function and refresh player role visuals when members change.
+- The migration is intentionally **not applied to the live database yet**: the current `main` branch still uses direct player-state writes. Applying it before deploying the matching frontend would break the existing online client. The migration and frontend must be released together.
+
 ## Test evidence
 
 Read-only checks completed:
@@ -45,8 +52,12 @@ Read-only checks completed:
 - Realtime publication membership checked.
 - TE7 constraints, indexes, policies, triggers, and RPC definitions inspected.
 - Supabase security/performance/health issue scan completed.
+- Edge Function deployment accepted by Supabase and verified as ACTIVE version 2.
+- GitHub feature branch comparison checked against `main`; changes are isolated on `te7/multiplayer-audit-hardening`.
 
 Not yet tested:
+- End-to-end Edge Function calls against a signed-in account (no test accounts exist in the project).
+- Execution of the new SQL migration against an isolated test database.
 - Real account registration and recovery.
 - Two-device 1v1.
 - Multi-account squad match.
