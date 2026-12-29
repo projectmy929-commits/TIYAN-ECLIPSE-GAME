@@ -107,7 +107,7 @@ $('editProfile').onclick=async()=>{const name=prompt('Choose a display name (1â€
 async function initSession(session){
  user=session?.user||null;if(!user){profile=null;authView();return}
  try{
-  const {data,error}=await sb.from('te7_profiles').select('*').eq('user_id',user.id).single();if(error)throw error;
+  const {data,error}=await sb.rpc('te7_ensure_profile',{p_display_name:user.user_metadata?.display_name||'Player'});if(error)throw error;
   profile=data;$('uid').textContent=data.player_uid;$('myUid').textContent=data.player_uid;$('who').textContent=data.display_name;
   await sb.from('te7_profiles').update({last_seen_at:new Date().toISOString()}).eq('user_id',user.id);
   lobbyView();await loadSocial();await subscribeGlobalPresence();
@@ -116,7 +116,7 @@ async function initSession(session){
   else if(restore?.room_id){await enterRoom(restore);socialMessage('Previous room session restored.')}
  }catch(e){status('Profile error: '+e.message,true)}
 }
-$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
+$('signup').onclick=async()=>{const email=$('email').value.trim(),password=$('password').value,name=$('name').value.trim()||'Player';if(!email||password.length<8){status('Valid email aur 8+ character password do.',true);return}const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,app_id:'tiyan-eclipse'}}});if(error)status(error.message,true);else if(data.session)await initSession(data.session);else status('Account bana. Email verify karke sign in karo.')};
 $('signin').onclick=async()=>{const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)status(error.message,true);else await initSession(data.session)};
 $('signout').onclick=async()=>{
   if(currentRoom)await sb.rpc('te7_leave_room',{p_room:currentRoom.id});
