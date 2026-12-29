@@ -133,13 +133,19 @@ begin
 
   select state->>'phase' into v_phase
   from public.te7_game_state where room_id = p_room;
-  if v_phase <> 'playing' then raise exception 'Match is not active'; end if;
+  if coalesce(v_phase, '') <> 'playing' then raise exception 'Match is not active'; end if;
 
   select x, z, energy, updated_at
     into v_old_x, v_old_z, v_old_energy, v_old_updated
   from public.te7_player_states
   where room_id = p_room and user_id = p_user
   for update;
+  if not found then
+    v_old_x := 0;
+    v_old_z := 0;
+    v_old_energy := 100;
+    v_old_updated := clock_timestamp() - interval '160 milliseconds';
+  end if;
 
   v_elapsed := extract(epoch from clock_timestamp() - v_old_updated);
   if v_elapsed > 3 then
