@@ -148,16 +148,17 @@ begin
   end if;
 
   v_elapsed := extract(epoch from clock_timestamp() - v_old_updated);
+  -- A backgrounded or briefly disconnected client must not become permanently
+  -- movement-locked. Clamp the elapsed interval after idle; never grant a large jump.
   if v_elapsed > 3 then
-    return jsonb_build_object('ok', false, 'reason', 'resync',
-      'x', v_old_x, 'z', v_old_z, 'energy', v_old_energy);
+    v_elapsed := 0.16;
   end if;
   if v_elapsed < 0.09 then
     return jsonb_build_object('ok', false, 'reason', 'rate_limited',
       'x', v_old_x, 'z', v_old_z, 'energy', v_old_energy);
   end if;
 
-  v_dt := greatest(0.08, least(v_elapsed, 1.5));
+  v_dt := greatest(0.08, least(v_elapsed, 0.35));
   v_sprint := coalesce(p_sprint, false) and v_old_energy > 1;
   v_speed := case when v_sprint then 8.8 else 5.1 end;
   v_dx := p_x - v_old_x;
@@ -258,4 +259,4 @@ grant execute on function public.te7_server_finish_round(uuid, text) to service_
 
 -- Disable the legacy client-supplied result RPC.
 revoke execute on function public.te7_finish_room(uuid, text) from public, anon, authenticated;
-grant execute on function public.te7_finish_room(uuid, text) to service_role;
+revoke execute on function public.te7_finish_room(uuid, text) from public, anon, authenticated, service_role;
