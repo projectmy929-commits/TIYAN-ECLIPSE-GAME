@@ -33,8 +33,8 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
 .action.active{background:#b8e9a866;border-color:var(--mint)}
 .action:active{transform:scale(.92)}
 #runnerControls{display:none;pointer-events:auto;position:absolute;left:18px;bottom:calc(164px + env(safe-area-inset-bottom));gap:8px}
-#runnerControls button{width:58px;height:58px;min-width:58px;min-height:58px;border:1px solid #ffffff99;border-radius:50%;background:var(--glass);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:21px;font-weight:900;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-#runnerControls button small{font-size:9px;line-height:11px;letter-spacing:.7px}
+#runnerControls button{width:72px;height:72px;min-width:72px;min-height:72px;border:1px solid #ffffff99;border-radius:50%;background:var(--glass);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:25px;font-weight:900;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.3);flex:0 0 72px}
+#runnerControls button small{font-size:11px;line-height:13px;letter-spacing:.8px}
 #runnerControls button:active{transform:scale(.93);background:#b8e9a866}
 #interact{grid-column:1}
 #jump{grid-column:2;grid-row:1}
@@ -823,8 +823,8 @@ function toggleMode() {
 
 function changeLane(direction) {
   if (paused || !runnerMode) return;
-  // Camera-facing lane orientation is mirrored; invert input so LEFT moves left on screen.
-  const nextLane = THREE.MathUtils.clamp(lane - direction, -1, 1);
+  // Positive lane is screen-right; negative lane is screen-left.
+  const nextLane = THREE.MathUtils.clamp(lane + direction, -1, 1);
   if (nextLane !== lane) {
     lane = nextLane;
     sound('use');
