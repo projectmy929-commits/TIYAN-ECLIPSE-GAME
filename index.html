@@ -1,4 +1,3 @@
-```html
 <!doctype html>
 <html lang="hi">
 <head>
@@ -33,6 +32,10 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
 .action span{font-size:18px;line-height:19px}
 .action.active{background:#b8e9a866;border-color:var(--mint)}
 .action:active{transform:scale(.92)}
+#runnerControls{display:none;pointer-events:auto;position:absolute;left:18px;bottom:calc(164px + env(safe-area-inset-bottom));gap:8px}
+#runnerControls button{width:50px;height:50px;border:1px solid #ffffff99;border-radius:14px;background:var(--glass);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:18px;font-weight:900;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#runnerControls button small{font-size:8px;line-height:10px;letter-spacing:.6px}
+#runnerControls button:active{transform:scale(.93);background:#b8e9a866}
 #interact{grid-column:1}
 #jump{grid-column:2;grid-row:1}
 #sprint{grid-column:3;grid-row:1}
@@ -70,17 +73,21 @@ canvas{position:fixed;inset:0;display:block;width:100%;height:100%;outline:none}
     <button id="pause">Ⅱ Pause</button>
   </div>
   <div id="energyWrap"><div id="energyFill"></div></div>
+  <div id="runnerControls" aria-label="Runner lane controls">
+    <button id="laneLeft" type="button" aria-label="Move to left lane">◀<small>LEFT</small></button>
+    <button id="laneRight" type="button" aria-label="Move to right lane">▶<small>RIGHT</small></button>
+  </div>
   <div id="joystick"><div id="stick"></div></div>
   <div class="actions">
     <button class="action" id="interact"><span>✋</span>USE</button>
-    <button class="action" id="jump"><span>⬆</span>KOODO</button>
+    <button class="action" id="jump"><span>⬆</span>JUMP</button>
     <button class="action" id="sprint"><span>➤</span>RUN</button>
     <button class="action" id="crouch"><span>▽</span>HIDE</button>
-    <button class="action" id="erase"><span>✦</span>MITAO</button>
-    <button class="action" id="build"><span>▰</span>BANAO</button>
+    <button class="action" id="erase"><span>✦</span>ERASE</button>
+    <button class="action" id="build"><span>▰</span>CREATE</button>
   </div>
   <button id="attack">✦ SAVE</button>
-  <div id="help">WASD/ARROWS MOVE · SPACE KOODO · E MITAO · Q BANAO · F CHECKPOINT · M RUN-MODE</div>
+  <div id="help">WASD/ARROWS MOVE · SPACE JUMP · E ERASE · Q CREATE · F CHECKPOINT · M RUN-MODE</div>
 </div>
 
 <div id="start">
@@ -202,6 +209,14 @@ const arms = [-1, 1].map(s => {
   character.add(a);
   return a;
 });
+const runnerShield = new THREE.Mesh(
+  new THREE.SphereGeometry(1.18, 14, 12),
+  new THREE.MeshBasicMaterial({ color: 0x4fe8d8, transparent: true, opacity: 0.24, wireframe: true })
+);
+runnerShield.position.y = 1.15;
+runnerShield.visible = false;
+character.add(runnerShield);
+let runnerShieldTime = 0;
 
 // Geometry Helper Functions
 function box(parent, x, y, z, w, h, d, material) {
@@ -293,8 +308,8 @@ function buildRumiDarwaza(parent, chunkKey, worldX, worldZ) {
   });
 
   // Solid collision boxes only on the piers so player can walk right through the grand arch
-  solids.push({ g: gate, x: worldX - 7.2, z: worldZ + 22, y0: 0, y1: 12.4, hw: 2.3, hd: 2.5, erasable: false, kind: 'landmark', chunkKey });
-  solids.push({ g: gate, x: worldX + 7.2, z: worldZ + 22, y0: 0, y1: 12.4, hw: 2.3, hd: 2.5, erasable: false, kind: 'landmark', chunkKey });
+  solids.push({ g: gate, x: worldX - 7.2, z: worldZ + 22, y0: 0, y1: 12.4, hw: 2.3, hd: 2.5, erasable: false, kind: 'rumi-darwaza', chunkKey });
+  solids.push({ g: gate, x: worldX + 7.2, z: worldZ + 22, y0: 0, y1: 12.4, hw: 2.3, hd: 2.5, erasable: false, kind: 'rumi-darwaza', chunkKey });
 }
 
 // Lucknow Heritage Landmark 2: Bara Imambara Inspired Facade
@@ -336,7 +351,7 @@ function buildBaraImambara(parent, chunkKey, worldX, worldZ) {
   });
 
   // Collision box matching rotated footprint
-  solids.push({ g: b, x: worldX - 20, z: worldZ + 8, y0: 0, y1: 11, hw: 6.2, hd: 15.2, erasable: false, kind: 'landmark', chunkKey });
+  solids.push({ g: b, x: worldX - 20, z: worldZ + 8, y0: 0, y1: 11, hw: 6.2, hd: 15.2, erasable: false, kind: 'bara-imambara', chunkKey });
 }
 
 // Sky-Islands around the elevated Ratna gems
@@ -520,16 +535,42 @@ let lane = 0;
 let energy = 100;
 let coins = 0;
 let runDist = 0;
-let gapCool = 3;
+let gapCool = 0.85;
 let things = [];
-let bestScore = Number(localStorage.getItem('tiyanBest') || 0);
+function readStored(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    try { return JSON.parse(raw); } catch { return raw; }
+  } catch { return fallback; }
+}
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+const storedBest = Number(readStored('tiyanBest', 0));
+let bestScore = Number.isFinite(storedBest) ? Math.max(0, storedBest) : 0;
 $('best').textContent = bestScore;
 
+function disposeRunnerThing(o) {
+  if (!o || o.disposed) return;
+  o.disposed = true;
+  o.dead = true;
+  if (o.g.parent) o.g.parent.remove(o.g);
+  const geometries = new Set();
+  o.g.traverse(child => {
+    if (child.geometry && !geometries.has(child.geometry)) {
+      geometries.add(child.geometry);
+      child.geometry.dispose();
+    }
+  });
+}
 function clearRunnerThings() {
-  for (const o of things) {
-    if (o.g.parent) runnerGroup.remove(o.g);
-    o.g.traverse(child => child.geometry?.dispose());
-  }
+  for (const o of things) disposeRunnerThing(o);
   things = [];
 }
 
@@ -593,6 +634,39 @@ let distance = 0;
 let checkpoint = { x: 0, y: 0, z: -9 };
 let msgTimer;
 
+const savedProgress = readStored('tiyanProgress', null);
+if (savedProgress && savedProgress.checkpoint) {
+  const cp = savedProgress.checkpoint;
+  if ([cp.x, cp.y, cp.z].every(Number.isFinite)) {
+    checkpoint = { x: cp.x, y: Math.max(0, cp.y), z: cp.z };
+    player.position.set(checkpoint.x, checkpoint.y, checkpoint.z);
+  }
+}
+if (savedProgress && Array.isArray(savedProgress.gems)) {
+  savedProgress.gems.forEach((got, index) => {
+    if (got && gems[index]) {
+      gems[index].got = true;
+      scene.remove(gems[index].group);
+    }
+  });
+}
+if (savedProgress && Number.isFinite(savedProgress.coins)) coins = Math.max(0, savedProgress.coins);
+if (savedProgress && Number.isFinite(savedProgress.distance)) distance = Math.max(0, savedProgress.distance);
+if (savedProgress && Number.isFinite(savedProgress.bestScore)) bestScore = Math.max(bestScore, savedProgress.bestScore);
+$('score').textContent = `${gems.filter(g => g.got).length} / 10`;
+$('coins').textContent = coins;
+$('distance').textContent = `${Math.floor(distance)} m`;
+$('best').textContent = bestScore;
+
+function saveProgress() {
+  return writeStored('tiyanProgress', {
+    checkpoint,
+    gems: gems.map(g => g.got),
+    coins,
+    distance,
+    bestScore
+  });
+}
 const playerHeight = () => crouch ? 1.35 : 2.55;
 
 function say(t) {
@@ -603,7 +677,9 @@ function say(t) {
 }
 
 function saveCheckpoint() {
-  checkpoint = { x: player.position.x, y: player.position.y, z: player.position.z };
+  if (runnerMode) return say('Checkpoint is available in Open World mode');
+  checkpoint = { x: player.position.x, y: Math.max(0, player.position.y), z: player.position.z };
+  saveProgress();
   sound('save');
   say('Checkpoint saved');
 }
@@ -614,6 +690,7 @@ function clearInput() {
   sprinting = false;
   $('sprint').classList.remove('active');
   $('stick').style.transform = '';
+  if (joyId !== null) joyId = null;
 }
 
 function blocked(x, y, z, h = playerHeight()) {
@@ -646,13 +723,16 @@ function jump() {
 function buildPlatform() {
   if (paused) return;
   if (runnerMode) {
-    if (energy >= 25) {
-      energy -= 25;
-      say('Runner bridge active!');
-      sound('build');
-    }
+    if (energy < 25) return say('Energy kam hai — CREATE ke liye 25 energy chahiye');
+    energy -= 25;
+    runnerShieldTime = 4;
+    runnerShield.visible = true;
+    sound('build');
+    say('CREATE: 4-second shield ready');
     return;
   }
+  const builtCount = platforms.reduce((count, platform) => count + (platform.permanent ? 0 : 1), 0);
+  if (builtCount >= MAX_PLATFORMS) return say(`Platform limit ${MAX_PLATFORMS}; ERASE a platform first`);
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
   const x = player.position.x + fx * 2.7;
@@ -664,9 +744,8 @@ function buildPlatform() {
   box(g, 0, 0, 0, 3.5, 0.42, 3.5, M.teal);
   platforms.push({ group: g, x, z, top, hw: 1.75, hd: 1.75, permanent: false });
   sound('build');
-  say('BANAO: platform ban gaya');
+  say('CREATE: platform built');
 }
-
 function eraseTarget() {
   if (paused) return;
   if (runnerMode) {
@@ -693,7 +772,13 @@ function eraseTarget() {
   if (pIdx >= 0) {
     const oldP = platforms.splice(pIdx, 1)[0];
     scene.remove(oldP.group);
-    oldP.group.traverse(o => o.geometry?.dispose());
+    const geometries = new Set();
+    oldP.group.traverse(o => {
+      if (o.geometry && !geometries.has(o.geometry)) {
+        geometries.add(o.geometry);
+        o.geometry.dispose();
+      }
+    });
     sound('erase');
     say('Platform mita diya');
     return;
@@ -718,6 +803,8 @@ function toggleMode() {
   runnerMode = !runnerMode;
   runnerGroup.visible = runnerMode;
   $('energyWrap').style.display = runnerMode ? 'block' : 'none';
+  $('runnerControls').style.display = runnerMode ? 'flex' : 'none';
+  $('joystick').style.display = runnerMode ? 'none' : 'block';
   $('modeBtn').textContent = runnerMode ? 'Mode: Runner' : 'Mode: Open';
   $('modeSub').textContent = runnerMode ? 'KHANDHAR RUN • MERGED' : 'OPEN WORLD • MERGED';
   player.position.set(0, 0, runnerMode ? 0 : -9);
@@ -725,11 +812,23 @@ function toggleMode() {
   onGround = true;
   lane = 0;
   runDist = 0;
-  gapCool = 12;
+  gapCool = 0.85;
   energy = 100;
-  say(runnerMode ? 'Runner Mode ON (A/D ya Left/Right lane)' : 'Open World Mode ON');
+  runnerShieldTime = 0;
+  runnerShield.visible = false;
+  clearInput();
+  $('coins').textContent = coins;
+  say(runnerMode ? 'Runner Mode ON — LEFT/RIGHT buttons or A/D' : 'Open World Mode ON');
 }
 
+function changeLane(direction) {
+  if (paused || !runnerMode) return;
+  const nextLane = THREE.MathUtils.clamp(lane + direction, -1, 1);
+  if (nextLane !== lane) {
+    lane = nextLane;
+    sound('use');
+  }
+}
 // UI Event Listeners
 $('modeBtn').onclick = toggleMode;
 $('audio').onclick = () => {
@@ -762,7 +861,22 @@ $('sprint').onpointerdown = e => {
   $('sprint').classList.toggle('active', sprinting);
 };
 $('attack').onpointerdown = e => { e.preventDefault(); saveCheckpoint(); };
-$('interact').onpointerdown = e => { e.preventDefault(); say('10 Ratna dhoondo ya M mode se Runner try karo'); };
+$('laneLeft').onpointerdown = e => { e.preventDefault(); e.stopPropagation(); changeLane(-1); };
+$('laneRight').onpointerdown = e => { e.preventDefault(); e.stopPropagation(); changeLane(1); };
+$('interact').onpointerdown = e => {
+  e.preventDefault();
+  if (runnerMode) return say('Runner: LEFT/RIGHT se lane badlo, JUMP se obstacle cross karo');
+  const landmark = solids.find(s => !s.erasable && Math.hypot(s.x - player.position.x, s.z - player.position.z) < 12);
+  if (landmark) {
+    saveCheckpoint();
+    return say(`USE: ${landmark.kind === 'rumi-darwaza' ? 'Rumi Darwaza' : 'Bara Imambara'} checkpoint activated`);
+  }
+  const nearest = gems.filter(g => !g.got).sort((a, b) =>
+    Math.hypot(a.x - player.position.x, a.z - player.position.z) - Math.hypot(b.x - player.position.x, b.z - player.position.z)
+  )[0];
+  if (nearest) say(`Nearest Ratna: ${Math.round(Math.hypot(nearest.x - player.position.x, nearest.z - player.position.z))} m away`);
+  else say('All 10 Ratna collected');
+};
 
 // Bug Fix #1: Wire up Mobile Joystick
 const joystickEl = $('joystick');
@@ -817,8 +931,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyQ' && !e.repeat) buildPlatform();
   if (e.code === 'KeyF' && !e.repeat) saveCheckpoint();
   if (e.code === 'KeyM' && !e.repeat) toggleMode();
-  if (runnerMode && !e.repeat && (e.code === 'KeyA' || e.code === 'ArrowLeft')) lane = Math.max(-1, lane - 1);
-  if (runnerMode && !e.repeat && (e.code === 'KeyD' || e.code === 'ArrowRight')) lane = Math.min(1, lane + 1);
+  if (runnerMode && !e.repeat && (e.code === 'KeyA' || e.code === 'ArrowLeft')) changeLane(-1);
+  if (runnerMode && !e.repeat && (e.code === 'KeyD' || e.code === 'ArrowRight')) changeLane(1);
 });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', clearInput);
@@ -843,6 +957,9 @@ renderer.domElement.addEventListener('pointermove', e => {
   lastY = e.clientY;
 });
 renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerId === lookId) lookId = null;
+});
+renderer.domElement.addEventListener('pointercancel', e => {
   if (e.pointerId === lookId) lookId = null;
 });
 
@@ -888,13 +1005,15 @@ function animate() {
       const nx = player.position.x + dx;
       const nz = player.position.z + dz;
 
+      const previousX = player.position.x;
+      const previousZ = player.position.z;
       if (!blocked(nx, player.position.y, nz)) {
         player.position.set(nx, player.position.y, nz);
         movingSpeed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
       }
 
       player.rotation.y = yaw;
-      distance += Math.hypot(dx, dz);
+      distance += Math.hypot(player.position.x - previousX, player.position.z - previousZ);
       $('distance').textContent = Math.floor(distance) + ' m';
 
       velocityY -= 20 * dt;
@@ -932,6 +1051,7 @@ function animate() {
           sound('gem');
           const n = gems.filter(v => v.got).length;
           $('score').textContent = `${n} / 10`;
+          saveProgress();
           say(`Ratna ${n}/10`);
         } else if (d < nd) {
           nearest = g;
@@ -966,40 +1086,58 @@ function animate() {
       player.position.y = Math.max(0, player.position.y + velocityY * dt);
       if (player.position.y === 0) { velocityY = 0; onGround = true; }
 
-      if (--gapCool <= 0) {
-        gapCool = 26;
+      gapCool -= dt;
+      if (gapCool <= 0) {
+        gapCool = 1.15 + Math.random() * 0.45;
         spawnRunnerThing(Math.random() < 0.65 ? 'tree' : 'coin', Math.floor(Math.random() * 3) - 1);
+      }
+
+      if (runnerShieldTime > 0) {
+        runnerShieldTime = Math.max(0, runnerShieldTime - dt);
+        runnerShield.visible = runnerShieldTime > 0;
       }
 
       for (const o of things) {
         if (o.dead) continue;
         o.g.position.z += spd;
-        if (Math.abs(o.g.position.z) < 0.8 && o.lane === lane) {
+        if (Math.abs(o.g.position.z) < 1.0 && o.lane === lane) {
           if (o.type === 'coin') {
             coins++;
             energy = Math.min(100, energy + 5);
-            o.dead = true;
-            runnerGroup.remove(o.g);
+            disposeRunnerThing(o);
             $('coins').textContent = coins;
+            saveProgress();
             sound('gem');
-          } else if (player.position.y < 1.2) {
+          } else if (player.position.y < 1.2 && runnerShieldTime > 0) {
+            runnerShieldTime = 0;
+            runnerShield.visible = false;
+            disposeRunnerThing(o);
+            sound('build');
+            say('CREATE shield blocked the obstacle');
+          } else if (o.type === 'tree' && player.position.y < 1.2) {
             const sc = Math.floor(runDist) + coins * 10;
             if (sc > bestScore) {
               bestScore = sc;
-              localStorage.setItem('tiyanBest', String(sc));
+              writeStored('tiyanBest', bestScore);
               $('best').textContent = bestScore;
             }
             runDist = 0;
             coins = 0;
             $('coins').textContent = '0';
-            say(`Takkar! Score ${sc}`);
+            saveProgress();
+            say(`Collision! Run score: ${sc}`);
             clearRunnerThings();
             break;
           }
         }
       }
 
-      things = things.filter(o => !o.dead && o.g.position.z < 12);
+      const remainingThings = [];
+      for (const o of things) {
+        if (o.dead || o.g.position.z >= 12) disposeRunnerThing(o);
+        else remainingThings.push(o);
+      }
+      things = remainingThings;
       $('distance').textContent = Math.floor(runDist) + ' m';
       $('energyFill').style.width = energy + '%';
       camera.position.set(player.position.x * 0.35, 5.2, 8.5);
