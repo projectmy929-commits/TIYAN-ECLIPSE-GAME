@@ -388,7 +388,7 @@ export class RoomObject extends DurableObject {
     await this.ctx.storage.put("match", meta);
     try {
       const response = await fetch(
-        `${this.env.SUPABASE_URL.replace(/\\/$/, "")}/rest/v1/rpc/te7_server_finish_round`,
+        `${this.env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/te7_server_finish_round`,
         {
           method: "POST",
           headers: {
