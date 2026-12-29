@@ -77,7 +77,7 @@ assert.ok(worker.includes('SUPABASE_URL.replace(/\\/$/, "")'), "Round-result end
 const wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");
 assert.match(wrangler, /new_sqlite_classes\s*=\s*\["RoomObject"\]/, "SQLite Durable Object migration missing");
 const deployWorkflow = fs.readFileSync(path.join(root, ".github/workflows/deploy-te7-cloudflare-preview.yml"), "utf8");
-for (const marker of ["workflow_dispatch", "SUPABASE_SERVICE_ROLE_KEY", "CLOUDFLARE_API_TOKEN", "te7-preview", "pages deploy"]) {
+for (const marker of ["workflow_dispatch", "solo-preview", "online-preview", "SUPABASE_SERVICE_ROLE_KEY", "CLOUDFLARE_API_TOKEN", "te7-preview", "pages deploy"]) {
   assert.ok(deployWorkflow.includes(marker), "Preview deployment workflow missing " + marker);
 }
 assert.ok(!deployWorkflow.includes("supabase db push"), "Preview deployment must not apply production migrations");
