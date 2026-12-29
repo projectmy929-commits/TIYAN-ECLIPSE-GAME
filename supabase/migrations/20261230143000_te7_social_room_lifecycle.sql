@@ -985,3 +985,23 @@ $function$;
 revoke execute on function public.te7_server_finish_round(uuid,text) from public, anon, authenticated;
 grant execute on function public.te7_server_finish_round(uuid,text) to service_role;
 
+
+
+-- Make the caller contract explicit for the pre-existing TE7 room/social RPCs too.
+-- CREATE OR REPLACE preserves ACLs, but this migration must not rely on that history.
+revoke execute on function public.te7_accept_friend_request(uuid) from public, anon;
+revoke execute on function public.te7_decline_friend_request(uuid) from public, anon;
+revoke execute on function public.te7_send_room_invite(uuid,uuid) from public, anon;
+revoke execute on function public.te7_accept_room_invite(uuid,text) from public, anon;
+revoke execute on function public.te7_join_room(text,text) from public, anon;
+revoke execute on function public.te7_create_room(text,text) from public, anon;
+revoke execute on function public.te7_start_room(uuid) from public, anon;
+
+grant execute on function public.te7_accept_friend_request(uuid) to authenticated;
+grant execute on function public.te7_decline_friend_request(uuid) to authenticated;
+grant execute on function public.te7_send_room_invite(uuid,uuid) to authenticated;
+grant execute on function public.te7_accept_room_invite(uuid,text) to authenticated;
+grant execute on function public.te7_join_room(text,text) to authenticated;
+grant execute on function public.te7_create_room(text,text) to authenticated;
+grant execute on function public.te7_start_room(uuid) to authenticated;
+
