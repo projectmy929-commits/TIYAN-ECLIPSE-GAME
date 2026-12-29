@@ -301,3 +301,25 @@ The calculation is incoming messages ÷ 20 × 86,400 seconds. Initial WebSocket 
 ### Latest follow-up CI — run #88
 
 GitHub Actions pull-request run #88 completed successfully on the follow-up code commit. It includes the updated HTML integration assertions, subscription-prototype non-payment assertions, Worker source syntax and security-marker checks, and structural migration checks. Push run #87 was still in progress at the last status check. These remain static checks only.
+
+## 11. Production database readiness check (2026-12-30)
+
+A fresh read-only catalog query against the current `Mechanical-PAHU-Hub` production project found only these TE7 public RPCs: friend accept/decline, room create/join/start, room invite send/accept, profile signup trigger, and legacy `te7_finish_room`. It did not find `te7_ensure_profile`, the current Phase 2 friend/block/report/leave/reconnect RPC set, `te7_apply_player_move`, or `te7_server_finish_round`. The Supabase migration history also has no entries for the Phase 1/2 migration files dated 2026-12-30.
+
+This means:
+- The guest solo mode in the HTML does not need Supabase and can be used once the static game page is hosted.
+- Signed-in social/lobby functions will fail against the current production schema until the missing TE7 migrations are applied.
+- The Cloudflare Worker can validate active room membership only when the room schema is populated, but it cannot finalize a match in production until `te7_server_finish_round` exists.
+- The migration set must be validated in a disposable PostgreSQL database and explicitly approved before production application. No production migration was run in this session.
+
+### Manual preview deployment
+
+Added `.github/workflows/deploy-te7-cloudflare-preview.yml`. It is a manual workflow dispatch restricted to `te7/multiplayer-audit-hardening`; it creates a separate preview Worker and a Pages preview branch, and does not apply Supabase migrations.
+
+Required repository configuration before running it:
+- GitHub Actions secret `CLOUDFLARE_API_TOKEN` with Account Settings:Read, Workers Scripts:Edit and Cloudflare Pages:Edit.
+- GitHub Actions secret `CLOUDFLARE_ACCOUNT_ID`.
+- GitHub Actions secret `SUPABASE_SERVICE_ROLE_KEY` (legacy service_role JWT key; set it only in GitHub Secrets, never in chat or repository files).
+- GitHub Actions variable `CLOUDFLARE_WORKERS_SUBDOMAIN` containing the account's `workers.dev` subdomain only.
+
+The workflow uses Wrangler 4.177.0 and deploys to `tiyan-eclipse-room-transport-preview` and `tiyan-eclipse-game-preview`. It is not run automatically, and has not been run because no Cloudflare account/API credentials are connected to this session. The service-role key must not be pasted into a GitHub issue, pull-request comment or chat message.
