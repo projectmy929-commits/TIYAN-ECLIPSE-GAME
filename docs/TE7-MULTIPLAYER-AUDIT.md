@@ -139,9 +139,9 @@ All new public database references in the two migrations use the `te7_` namespac
 | Direct client insert into `te7_friend_requests` | PASS — not present |
 | Service-role key marker in client HTML | PASS — not present |
 | Public SQL references outside `te7_` namespace | PASS — none found by structural scan |
-| GitHub Actions static workflow | Added; no completed run was visible at report time |
+| GitHub Actions static workflow | PASS — run #26 (`52596625193`), completed successfully on the feature branch; inline JS syntax/integration checks all passed |
 
-These are parser/structural checks. They are not browser, game-engine, PostgreSQL execution, RLS integration, or device tests.
+These are parser/structural checks. The green CI run executes the Node static-check script, not browser gameplay. They are not PostgreSQL migration execution, RLS integration, multiplayer simulation, or device tests.
 
 ### Backend and device tests not executed
 
