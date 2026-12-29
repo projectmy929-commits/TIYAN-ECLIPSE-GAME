@@ -194,3 +194,40 @@ Before changing PR #3 from draft or applying any production migration:
 - No PAHU table, record, policy or existing PAHU Edge Function was changed.
 - The service-role key remains server-side in the existing Edge Function environment; it is not present in either game HTML file.
 - Draft PR #3 remains the review boundary for this feature branch.
+
+## 9. Phase 2 follow-up — free-stack review and room-block race fix (2026-12-30)
+
+### Repository state correction
+
+PR #3 was already merged into `main` before this follow-up session, and its original head branch had been deleted. To honor the instruction not to edit `main`, the working branch `te7/multiplayer-audit-hardening` was recreated from the merged `main` state. All follow-up changes in this section are on that feature branch only. No new merge or release was performed.
+
+### New security finding and source fix
+
+The original `te7_accept_room_invite` checked whether the invite recipient was blocked by the invite sender, but it did not check whether the recipient had blocked (or was blocked by) another current room member. The room-code join RPC already checked all current members. That mismatch could let an invite bypass the room-wide block rule.
+
+New migration:
+- `supabase/migrations/20261230170000_te7_room_block_race_guard.sql`
+
+It replaces only the TE7 invite-accept and room-code-join RPCs. Both functions now:
+- Acquire the recipient's room-membership lock.
+- Acquire canonical pair locks against the current room members (and invite sender).
+- Lock the room row only after pair locks, avoiding the pair-lock/room-lock inversion.
+- Re-check the room membership snapshot after the room row is locked; if it changed, the action fails safely and asks the player to retry.
+- Reject entry if any current room member has a block relationship with the joining player.
+- Preserve room expiry, capacity, duplicate-join, current-room and inviter-membership checks.
+- Explicitly revoke public/anon execution and grant the RPCs to authenticated users.
+
+The change is a source-level fix only. The migration has not been applied to Supabase production and has not been executed in a disposable PostgreSQL database.
+
+### Free-only platform review
+
+- Keep the existing Supabase Free project for Auth, player profiles, friends and room setup while usage stays within its free quotas.
+- Use Cloudflare Pages Free for static HTML/Three.js hosting; the documented limits include 20,000 files per site and 25 MiB per file.
+- Do not use the current per-160ms Edge Function movement loop as a long-term free-tier architecture. It invokes the Edge Function roughly 6.25 times per active player per second, which can exceed free invocation quotas quickly. Realtime message quotas also make constant per-frame database broadcasts unsuitable for sustained free use.
+- A peer-to-peer WebRTC data channel is a possible future movement transport that reduces server movement traffic, but it requires signaling and STUN/TURN connectivity; direct peer connections are not guaranteed on every network. It is not implemented or tested in this phase.
+
+### Additional checks
+
+- The static checker now includes the new migration and asserts the all-member block check, canonical pair-lock serialization, membership snapshot re-check, and RPC execute grants.
+- Both game entry pages still expose matching social and room function names and the same backend integration markers.
+- No SQL execution, two-account test, Android/WebView test, or network reconnection test was performed in this follow-up.
