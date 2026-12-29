@@ -1,78 +1,189 @@
-# TIYAN-ECLIPSE 7 — Multiplayer Audit
+# TIYAN-ECLIPSE 7 — Multiplayer Security & Phase 2 Audit
 
 Audit date: 2026-12-30  
 Target Supabase project: Mechanical-PAHU-Hub  
-Scope: read-only inspection. No PAHU tables, policies, data, or Edge Functions were changed.
+Working branch: \`te7/multiplayer-audit-hardening\`  
+Pull request: Draft PR #3  
+Scope: TE7-only implementation and read-only production inspection. No PAHU tables, policies, records, or Edge Functions were changed.
 
-## Current backend inventory
+> **Release status:** Phase 2 code is prepared on the feature branch. It is **not production-deployed, not database-validated, and not yet verified on Android devices or with multiple accounts**. Keep PR #3 in draft.
 
-The project already contains an isolated `te7_` multiplayer schema:
+## 1. Existing TE7 backend inventory
 
-- `te7_profiles` — profile and permanent 12-digit UID
-- `te7_friend_requests` and `te7_friendships`
-- `te7_rooms` and `te7_room_members`
-- `te7_room_invites`
-- `te7_game_state`
-- `te7_player_states`
+The live project was inspected read-only. Existing TE7 tables at audit time:
 
-All eight tables have Row Level Security enabled. Current row counts for all eight tables were zero at audit time. The auth.users table also reported zero users.
+- \`te7_profiles\` — permanent 12-digit player UID and display name
+- \`te7_friend_requests\`, \`te7_friendships\`
+- \`te7_rooms\`, \`te7_room_members\`, \`te7_room_invites\`
+- \`te7_game_state\`, \`te7_player_states\`
 
-The UID sequence is configured for 12-digit values (100000000000–999999999999), and an auth.users insert trigger creates a TE7 profile. Duo rooms are capped at 2 players; squad rooms are capped at 8. Realtime publication includes room, member, game-state, invite, and player-state tables.
+All eight existing tables had RLS enabled. Their row counts were zero during the audit, and the Supabase Auth user count was zero. The UID sequence was configured for 12-digit values. An Auth insert trigger creates a TE7 profile. Existing room constraints support duo (2 players) and squad (up to 8 players). Relevant TE7 tables were included in Realtime publication.
 
-## Frontend inventory
+The production migration history contains the TE7 core migrations through \`20261229190117_te7_online_round_finish_and_role_swap\`. Neither feature-branch migration below is present in production migration history:
 
-The repository currently contains `index.html` and `runner-vs-hunter.html`. Both include a Three.js mobile game, email/password sign-up and sign-in, UID lookup, friend requests, room creation/join, role selection, ready state, room invites, and Realtime subscriptions.
+- \`20261230120000_te7_server_authoritative_actions.sql\`
+- \`20261230143000_te7_social_room_lifecycle.sql\`
 
-The frontend uses a Supabase publishable key, not a service-role key. The publishable key is designed for client use; database access must remain protected by RLS.
+No SQL migration or production table change was applied during this phase.
 
-## Findings requiring remediation
+## 2. Phase 2 implementation on the feature branch
 
-1. **Client-trusted movement:** the browser writes its own x/z position and energy directly to `te7_player_states`. Database range checks constrain values, but do not validate movement speed or gameplay legality.
-2. **Client-trusted match completion:** the authenticated client can call `te7_finish_room(p_room, p_result)` with a client-provided result. This is not server-authoritative.
-3. **Social features incomplete:** no complete UI/API flow was found for cancelling outgoing requests, removing friends, blocking/reporting players, or account recovery.
-4. **Profile controls incomplete:** avatar management and a complete profile-edit flow are not present.
-5. **Room lifecycle incomplete:** leave-room, disconnect/reconnect policy, expiry/cleanup, and moderation controls need explicit implementation and tests.
-6. **Security lint warnings:** five RLS init-plan warnings and eight authenticated-executable SECURITY DEFINER function warnings were reported. SECURITY DEFINER is not automatically a vulnerability; each function's auth checks, search_path, grants, and intended caller need review before changing privileges.
-7. **Performance:** the browser sends player-state updates approximately every 120 ms. This should be rate-limited and load-tested before public use.
+### 2.1 Social system
 
-## Stage 1 implementation status
+Both \`index.html\` and \`runner-vs-hunter.html\` now contain UI wiring for:
 
-- Added a JWT-protected `te7-game-action` Edge Function; deployment is active at version 2. It uses the service-role key only inside the server runtime.
-- Added a migration that removes direct authenticated writes to player-state and room-member tables, limits profile updates to safe columns, routes role/ready changes through an authenticated lobby RPC, adds an atomic per-player movement RPC with speed/stamina/world-obstacle validation, adds server-side round finalization, and revokes the legacy client-supplied result RPC from authenticated users.
-- Updated both HTML entry files on the feature branch to send online movement through the Edge Function, use the lobby RPC for role/ready state, and refresh player role visuals when members change.
-- The migration also rewrites the five TE7 RLS policies flagged for per-row auth.uid() evaluation.
-- The migration is intentionally **not applied to the live database yet**: the current `main` branch still uses direct player-state writes. Applying it before deploying the matching frontend would break the existing online client. The migration and frontend must be released together.
+- 12-digit UID search and server-validated friend request submission
+- Incoming accept/decline and outgoing cancellation
+- Friend list with online/offline presence
+- Friend removal
+- Block/unblock, including a blocked-player list
+- Player reporting with the five requested categories and optional details
+- Room invite accept/decline
+- Display-name editing
+- Inline success/error status messages and confirmation prompts
 
-## Test evidence
+The UI uses the new \`te7_send_friend_request\` RPC instead of directly inserting into \`te7_friend_requests\`.
 
-Read-only checks completed:
-- Project status: ACTIVE_HEALTHY.
-- Eight TE7 tables found; RLS enabled on all.
-- TE7 table row counts: zero at audit time.
-- Auth user count: zero at audit time.
-- Realtime publication membership checked.
-- TE7 constraints, indexes, policies, triggers, and RPC definitions inspected.
-- Supabase security/performance/health issue scan completed.
-- Edge Function deployment accepted by Supabase and verified as ACTIVE version 2.
-- GitHub feature branch comparison checked against `main`; changes are isolated on `te7/multiplayer-audit-hardening`.
+The Phase 2 migration adds or replaces TE7 RPCs for request send/cancel/accept/decline, friend removal, block/unblock, reporting, and invite send/accept/decline. The intended server-side limits are 20 outgoing friend requests per hour and 5 reports per 10 minutes per reporter; report details are limited to 500 characters. Pair-level advisory locks and partial unique indexes are intended to make duplicate requests/invites deterministic.
 
-Not yet tested:
-- End-to-end Edge Function calls against a signed-in account (no test accounts exist in the project).
-- Execution of the new SQL migration against an isolated test database.
-- Real account registration and recovery.
-- Two-device 1v1.
-- Multi-account squad match.
-- Realtime movement under network loss.
-- Server-side movement and result validation.
-- Android device performance and touch behavior.
+### 2.2 Room lifecycle and reconnection
 
-No feature is marked complete based only on schema inspection. A two-device acceptance test requires two real test accounts and two devices/browsers.
+The Phase 2 migration adds:
 
-## Safe next implementation sequence
+- \`te7_rooms.expires_at\` with a 30-minute waiting-room lifetime
+- A five-minute \`pg_cron\` cleanup job named \`te7-expire-waiting-rooms\`
+- Server-validated room join/invite acceptance with status, expiry, capacity and block checks
+- Per-player membership locks to serialize room creation/join/leave/invite acceptance and prevent a player from joining multiple active rooms through the new RPC paths
+- Idempotent same-room joins and pending invite handling
+- Safe leave behavior, host transfer to the earliest remaining member, and empty-room closure
+- Active-match leave handling: if a team becomes empty, the round is ended and the lobby is returned to a waiting state; otherwise the match is allowed to continue
+- \`te7_reconnect_room()\` so a signed-in player can restore their latest active room after reload
 
-1. Keep all new database objects under the `te7_` prefix and do not alter PAHU resources.
-2. Add server-validated movement and server-derived match outcomes; revoke direct authenticated access to client-controlled result submission.
-3. Add missing social and room lifecycle functions with narrowly scoped RLS and rate limits.
-4. Update both game entry files to use the hardened API.
-5. Run static checks and backend policy tests, then perform two-account and Android-device tests.
-6. Merge the feature branch only after evidence is recorded.
+The client now shows room status, player count, host, ready state and waiting-room expiry. It includes a leave-room action and calls the reconnect RPC after sign-in.
+
+**Disconnect boundary:** network loss intentionally does not immediately delete membership, so a player can reconnect. There is not yet a server heartbeat/grace-period policy that automatically marks a stale player as left. An explicit leave is handled by the lifecycle RPC; a hard disconnect can leave a temporary inactive member in the room until reconnect, match completion, or manual leave.
+
+### 2.3 Security hardening
+
+The Phase 2 SQL source contains:
+
+- RLS-enabled \`te7_blocks\` and \`te7_player_reports\`
+- Direct client DML revocations for social writes; mutations are routed through narrow SECURITY DEFINER RPCs
+- Pinned search paths for TE7 SECURITY DEFINER functions
+- Explicit PUBLIC/anon execution revocations and authenticated/service-role grants according to function purpose
+- Block checks in friend-request creation/acceptance and room-invite send/accept
+- Input validation, self-action rejection, rate limits and row/pair locks
+- A qualified outer-table reference in the room-objective read policy
+
+The Phase 1 movement migration was also adjusted so a client returning from a long background pause does not remain movement-locked, while elapsed movement time is clamped to avoid granting a large position jump. The legacy client-supplied \`te7_finish_room\` result RPC is revoked rather than being exposed to the service role.
+
+**Important:** these are source-level protections until the migrations are run in an isolated database and reviewed against the resulting catalog. Live production grants/policies remain at their pre-Phase-2 state because migrations were deliberately not applied.
+
+## 3. Expandable gameplay data model
+
+The Phase 2 migration prepares the following TE7-only tables:
+
+| Table | Purpose | Current status |
+|---|---|---|
+| \`te7_match_history\` | Match outcome and summary | Schema only |
+| \`te7_match_participants\` | Per-player role and stats | Schema only |
+| \`te7_player_achievements\` | Achievement progress/unlocks | Schema only |
+| \`te7_room_objectives\` | Squad/team objective progress | Schema only |
+| \`te7_seasons\` | Seasonal event configuration | Schema only |
+| \`te7_player_activity\` | Friend-visible activity feed records | Schema only |
+
+RLS and scoped read policies are defined for these tables. No gameplay write APIs, scoring loop, activity publisher, achievements engine, season scheduler, or admin moderation dashboard has been implemented. These features must be presented as **future architecture**, not working multiplayer features. Profile editing currently covers display name only; avatar upload/customization is not implemented.
+
+## 4. Android/gameplay reliability changes
+
+Both HTML game entry points were updated in parallel:
+
+- Realtime channel teardown before replacing subscriptions
+- Re-subscribe logic after browser network recovery and when the app returns to foreground
+- Room and global-presence resubscription without intentionally accumulating duplicate channel instances
+- Auth-loss cleanup for room and presence channels
+- Pointer capture with a tracked joystick pointer and pointer-cancel release
+- Resize and orientation-change renderer updates
+- Movement input cleared when the document is backgrounded
+- Room leave/return-to-lobby handling
+- Matching social/room UI markers in both game entry files
+
+The game remains HTML/Three.js rather than a native Android APK. These changes have not yet been exercised on a physical Android device, Android WebView, or different aspect ratios. Solo mode was not runtime-tested in this phase.
+
+## 5. Files changed on the feature branch
+
+- \`.github/workflows/te7-static-check.yml\` — branch/PR static-check workflow
+- \`scripts/te7-static-check.mjs\` — inline JavaScript syntax and integration-marker checks
+- \`docs/TE7-MULTIPLAYER-AUDIT.md\` — this audit and Phase 2 report
+- \`index.html\` — social, room and Android browser lifecycle wiring
+- \`runner-vs-hunter.html\` — matching social, room and Android browser lifecycle wiring
+- \`supabase/functions/te7-game-action/index.ts\` — Phase 1 JWT-protected server action already on this branch
+- \`supabase/migrations/20261230120000_te7_server_authoritative_actions.sql\`
+- \`supabase/migrations/20261230143000_te7_social_room_lifecycle.sql\`
+
+All new public database references in the two migrations use the \`te7_\` namespace. Both migrations remain files on the feature branch only.
+
+## 6. Test evidence
+
+### Static checks performed in this work session
+
+| Check | Result |
+|---|---|
+| JavaScript parser compile of inline scripts in \`index.html\` | PASS — 4 scripts |
+| JavaScript parser compile of inline scripts in \`runner-vs-hunter.html\` | PASS — 3 scripts |
+| Duplicate HTML IDs | PASS — none found |
+| Required social/room/reconnect markers in both HTML files | PASS |
+| Direct client insert into \`te7_friend_requests\` | PASS — not present |
+| Service-role key marker in client HTML | PASS — not present |
+| Public SQL references outside \`te7_\` namespace | PASS — none found by structural scan |
+| GitHub Actions static workflow | Added; no completed run was visible at report time |
+
+These are parser/structural checks. They are not browser, game-engine, PostgreSQL execution, RLS integration, or device tests.
+
+### Backend and device tests not executed
+
+No isolated Supabase database was available for applying and rolling back the migrations. No test accounts were created, and production migrations were not applied. Therefore the following remain **NOT TESTED**:
+
+- Friend request send/accept/decline/cancel across two accounts
+- Friend removal, block/unblock and report persistence/rate limits
+- Room creation, code join, invitation send/accept/decline
+- Duo full-room rejection and 8-player squad capacity
+- Concurrent duplicate joins/invites and competing room actions
+- Host transfer, empty-room closure and active-match leave behavior
+- Waiting-room expiration and actual scheduled cron execution
+- Reconnect after reload, network loss and Android background/foreground
+- Unauthorized RPC calls and real RLS behavior after migrations
+- End-to-end Edge Function movement and server-derived round outcome
+- Two-device 1v1, multi-account squad, Android touch/orientation and solo regression
+
+## 7. Known limitations and release blockers
+
+1. **Production migration not applied.** Branch frontend depends on the new RPCs and \`expires_at\`; deploying HTML without the matching database migration will cause missing-RPC/column failures. Deploy frontend and migrations as one controlled release.
+2. **No isolated SQL validation.** Function syntax, migration ordering, catalog grants, policies and cron creation still need a disposable test database.
+3. **No real accounts/devices.** Production currently had zero Auth users during inspection; no end-to-end or two-device evidence exists.
+4. **Disconnect grace policy missing.** A hard network loss keeps room membership for reconnect; no heartbeat expiry or automatic stale-member removal is implemented.
+5. **Moderation is basic.** Block/report submissions exist in the branch design; a moderator queue, investigation workflow and admin review UI are not implemented.
+6. **Future gameplay tables are not active features.** Objectives, score/statistics history, achievements, friend activity and seasons have schemas only.
+7. **Avatar customization is not implemented.** The current profile UI edits display name only.
+8. **Server obstacle validation needs map alignment.** The movement RPC uses a server-side obstacle model that has not yet been validated against the shipped scene geometry.
+
+## 8. Controlled release checklist
+
+Before changing PR #3 from draft or applying any production migration:
+
+1. Apply both migrations in order to an isolated Supabase database and run SQL/catalog/RLS/security tests.
+2. Verify all SECURITY DEFINER owners, search paths, grants, policies and the cron job in the resulting database.
+3. Test friend and room flows with two or more synthetic accounts, including concurrent requests and block races.
+4. Test duo and full 8-player squad capacity, host transfer, empty-room closure, match leave and room expiry.
+5. Test Android physical devices and WebView: joystick, dash, jump, orientation, background/foreground, network interruption and recovery.
+6. Confirm solo regression and server-authoritative movement against the actual map geometry.
+7. Deploy matching frontend and migrations together only after a separate release approval.
+
+## 9. Project protection record
+
+- No change was made to \`main\`.
+- No PR merge or production release was performed.
+- No production migration was applied.
+- No PAHU table, record, policy or existing PAHU Edge Function was changed.
+- The service-role key remains server-side in the existing Edge Function environment; it is not present in either game HTML file.
+- Draft PR #3 remains the review boundary for this feature branch.
