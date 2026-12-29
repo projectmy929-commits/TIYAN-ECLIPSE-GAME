@@ -52,6 +52,8 @@ The Phase 2 migration adds:
 
 - `te7_rooms.expires_at` with a 30-minute waiting-room lifetime
 - A five-minute `pg_cron` cleanup job named `te7-expire-waiting-rooms`
+
+At the read-only production check, `pg_cron` 1.6.4 and `cron.job` were present, but there was no TE7 job yet because the migration has not been applied. The migration explicitly fails rather than silently skipping scheduling when `cron.job` is unavailable.
 - Server-validated room join/invite acceptance with status, expiry, capacity and block checks
 - Per-player membership locks to serialize room creation/join/leave/invite acceptance and prevent a player from joining multiple active rooms through the new RPC paths
 - Idempotent same-room joins and pending invite handling
