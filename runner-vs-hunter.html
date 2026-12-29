@@ -32,7 +32,8 @@ function resetSolo(){seconds=90;energy=100;soloRunner.position.set(-5,0,4);soloH
 function startSolo(){online=false;active=true;role='runner';setRole(role);soloRunner.visible=true;soloHunter.visible=true;models.forEach(x=>scene.remove(x));models.clear();resetSolo();$('menu').style.display='none'}
 window.TE7StartSolo=startSolo;
 function startOnline(cfg){online=true;active=true;role=cfg.role;roomId=cfg.roomId;userId=cfg.userId;members=cfg.members;startedAt=cfg.startedAt?Date.parse(cfg.startedAt):Date.now();roundEnding=false;sendFn=cfg.send;setRole(role);models.forEach(x=>scene.remove(x));models.clear();for(const m of members){const obj=makePlayer(m.player_role==='runner'?0x24d4b1:0xf05b55);models.set(m.user_id,obj)}soloRunner.visible=false;soloHunter.visible=false;$('menu').style.display='none';$('status').textContent='ONLINE ROOM '+cfg.code+' · '+role.toUpperCase()}
-window.TE7StartOnline=startOnline;\nwindow.TE7EndOnline=state=>{active=false;roundEnding=false;$('status').textContent='ROUND COMPLETE: '+(state?.result||'Finished')+' · Roles swapped. Rematch ke liye Ready ho jao.';setTimeout(()=>{$('menu').style.display='flex'},1200)};
+window.TE7StartOnline=startOnline;
+window.TE7EndOnline=state=>{active=false;roundEnding=false;$('status').textContent='ROUND COMPLETE: '+(state?.result||'Finished')+' · Roles swapped. Rematch ke liye Ready ho jao.';setTimeout(()=>{$('menu').style.display='flex'},1200)};
 window.TE7SetRemote=row=>{if(row?.user_id)remote.set(row.user_id,row)};
 window.TE7UpdateMembers=list=>{members=list||[];for(const m of members)if(!models.has(m.user_id))models.set(m.user_id,makePlayer(m.player_role==='runner'?0x24d4b1:0xf05b55))};
 function movePlayer(p,x,z){const nx=THREE.MathUtils.clamp(p.position.x+x,-46,46),nz=THREE.MathUtils.clamp(p.position.z+z,-46,46);for(const o of obstacles)if(Math.hypot(nx-o.x,nz-o.z)<o.r+.45)return;p.position.x=nx;p.position.z=nz}
