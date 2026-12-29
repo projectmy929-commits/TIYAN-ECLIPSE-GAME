@@ -934,3 +934,54 @@ create policy te7_team_scores_read_room_members on public.te7_room_team_scores
   );
 revoke all on public.te7_room_team_scores from public, anon, authenticated;
 grant select on public.te7_room_team_scores to authenticated;
+
+
+create or replace function public.te7_server_finish_round(p_room uuid,p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth, private, extensions, pg_temp
+as $function$
+declare
+  v_state jsonb;
+  v_room_status text;
+  v_result text;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'Service role required';
+  end if;
+  if p_reason is null or p_reason not in ('capture','timeout') then
+    raise exception 'Invalid finish reason';
+  end if;
+  select status into v_room_status
+    from public.te7_rooms where id=p_room for update;
+  if not found or v_room_status<>'playing' then
+    return jsonb_build_object('finished',false);
+  end if;
+  select state into v_state
+    from public.te7_game_state where room_id=p_room for update;
+  if not found or v_state->>'phase'<>'playing' then
+    return jsonb_build_object('finished',false);
+  end if;
+  v_result := case
+    when p_reason='capture' then 'Hunter caught Runner'
+    else 'Runner survived the round'
+  end;
+  update public.te7_game_state
+  set state=jsonb_build_object('phase','finished','result',v_result,
+        'finished_at',now(),'reason',p_reason),
+      revision=revision+1,updated_by=null,updated_at=now()
+  where room_id=p_room;
+  update public.te7_room_members
+  set player_role=case when player_role='runner' then 'hunter' else 'runner' end,
+      is_ready=false
+  where room_id=p_room;
+  update public.te7_rooms
+  set status='waiting',expires_at=now()+interval '30 minutes'
+  where id=p_room;
+  return jsonb_build_object('finished',true,'result',v_result);
+end;
+$function$;
+revoke execute on function public.te7_server_finish_round(uuid,text) from public, anon, authenticated;
+grant execute on function public.te7_server_finish_round(uuid,text) to service_role;
+
