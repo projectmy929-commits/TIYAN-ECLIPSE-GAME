@@ -3,12 +3,13 @@ name: Deploy TIYAN-ECLIPSE Free Preview
 on:
   workflow_dispatch:
     inputs:
-      confirm_preview:
-        description: "Deploy the TE7 preview to Cloudflare Pages and Workers (no Supabase migrations)"
+      deploy_mode:
+        description: "Solo needs only Cloudflare Pages; online also deploys the room Worker"
         required: true
         type: choice
         options:
-          - deploy-preview
+          - solo-preview
+          - online-preview
 
 permissions:
   contents: read
@@ -40,13 +41,25 @@ jobs:
         with:
           node-version: 22
 
-      - name: Check required preview secrets
+      - name: Check Cloudflare Pages credentials
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN SUPABASE_SERVICE_ROLE_KEY CLOUDFLARE_WORKERS_SUBDOMAIN; do
+          for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing GitHub secret or variable: $name"
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Check online Worker credentials
+        if: inputs.deploy_mode == 'online-preview'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_SERVICE_ROLE_KEY CLOUDFLARE_WORKERS_SUBDOMAIN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing GitHub Actions secret/variable: $name"
               exit 1
             fi
           done
@@ -59,9 +72,11 @@ jobs:
         run: npx --yes wrangler@4.177.0 --version
 
       - name: Deploy the room Worker preview
+        if: inputs.deploy_mode == 'online-preview'
         run: npx --yes wrangler@4.177.0 deploy --name "$WORKER_NAME"
 
       - name: Configure the Worker-only Supabase secret
+        if: inputs.deploy_mode == 'online-preview'
         shell: bash
         run: |
           set -euo pipefail
@@ -70,7 +85,7 @@ jobs:
 
       - name: Build static game pages for preview
         env:
-          TE7_ROOM_WORKER_URL: https://${{ env.WORKER_NAME }}.${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev
+          TE7_ROOM_WORKER_URL: ${{ inputs.deploy_mode == 'online-preview' && format('https://tiyan-eclipse-room-transport-preview.{0}.workers.dev', vars.CLOUDFLARE_WORKERS_SUBDOMAIN) || '' }}
         run: node scripts/build-cloudflare-pages.mjs
 
       - name: Ensure the Pages preview project exists
@@ -92,6 +107,7 @@ jobs:
         run: npx --yes wrangler@4.177.0 pages deploy dist --project-name "$PAGES_PROJECT_NAME" --branch te7-preview
 
       - name: Check Worker health endpoint
+        if: inputs.deploy_mode == 'online-preview'
         run: |
           set -euo pipefail
           curl --retry 5 --retry-delay 2 --retry-all-errors --fail \
