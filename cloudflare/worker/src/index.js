@@ -199,8 +199,19 @@ export class RoomObject extends DurableObject {
     } catch {
       return json({ error: "Invalid room member snapshot" }, 400);
     }
-    if (!Array.isArray(members) || members.length > MAX_ROOM_PLAYERS) {
+    if (!Array.isArray(members) || members.length < 2 || members.length > MAX_ROOM_PLAYERS) {
       return json({ error: "Invalid room member snapshot" }, 400);
+    }
+    const memberIds = new Set();
+    for (const member of members) {
+      if (!member || !UUID_RE.test(String(member.user_id || "")) ||
+          !["runner", "hunter"].includes(member.player_role) || memberIds.has(member.user_id)) {
+        return json({ error: "Invalid room member snapshot" }, 400);
+      }
+      memberIds.add(member.user_id);
+    }
+    if (!memberIds.has(userId) || members.find((member) => member.user_id === userId)?.player_role !== role) {
+      return json({ error: "Verified player is not in the current room snapshot" }, 403);
     }
 
     const existing = this.ctx.getWebSockets().find((socket) =>
@@ -318,7 +329,7 @@ export class RoomObject extends DurableObject {
     const dx = packet.x - Number(state.x);
     const dz = packet.z - Number(state.z);
     const distance = Math.hypot(dx, dz);
-    const maxDistance = speed * elapsed + 0.65;
+    const maxDistance = speed * elapsed + 0.25;
     if (distance > maxDistance) {
       this.sendCorrection(socket, state);
       return;
