@@ -222,6 +222,12 @@ create index if not exists te7_player_reports_reporter_created_idx
   on public.te7_player_reports(reporter_id, created_at desc);
 create index if not exists te7_friend_requests_sender_created_idx
   on public.te7_friend_requests(sender_id, created_at desc);
+create index if not exists te7_friend_requests_receiver_created_idx
+  on public.te7_friend_requests(receiver_id, created_at desc);
+create index if not exists te7_room_members_user_joined_idx
+  on public.te7_room_members(user_id, joined_at desc);
+create index if not exists te7_blocks_reverse_lookup_idx
+  on public.te7_blocks(blocked_id, blocker_id);
 create index if not exists te7_room_invites_receiver_created_idx
   on public.te7_room_invites(receiver_id, created_at desc);
 
@@ -812,16 +818,17 @@ where expires_at is null;
 do $te7_cron$
 declare v_job bigint;
 begin
-  if to_regclass('cron.job') is not null then
-    for v_job in select jobid from cron.job where jobname='te7-expire-waiting-rooms' loop
-      perform cron.unschedule(v_job);
-    end loop;
+  if to_regclass('cron.job') is null then
+    raise exception 'pg_cron is required for reliable TE7 room expiry';
+  end if;
+  for v_job in select jobid from cron.job where jobname='te7-expire-waiting-rooms' loop
+    perform cron.unschedule(v_job);
+  end loop;
     perform cron.schedule(
       'te7-expire-waiting-rooms',
       '*/5 * * * *',
       'update public.te7_rooms set status = ''closed'' where status = ''waiting'' and expires_at is not null and expires_at < now()'
     );
-  end if;
 end;
 $te7_cron$;
 
@@ -927,5 +934,3 @@ create policy te7_team_scores_read_room_members on public.te7_room_team_scores
   );
 revoke all on public.te7_room_team_scores from public, anon, authenticated;
 grant select on public.te7_room_team_scores to authenticated;
-create index if not exists te7_team_scores_room_idx
-  on public.te7_room_team_scores(room_id);
