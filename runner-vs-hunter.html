@@ -11,6 +11,12 @@
 <section id="lobby" class="hidden"><div class="row"><div><b id="who"></b><div class="muted">Your UID: <b id="myUid"></b></div></div><span><button class="secondary" id="editProfile">Edit name</button> <button class="secondary" id="signout">Sign out</button></span></div>
 <h2>1. Friends</h2><div class="row"><input id="findUid" inputmode="numeric" placeholder="12-digit UID"><button id="findFriend">Search UID</button></div><div id="searchResult" class="muted"></div><div id="socialStatus" class="muted" role="status" aria-live="polite"></div><h3>Incoming requests</h3><div id="incoming"></div><h3>Sent requests</h3><div id="outgoing"></div><h3>Friends</h3><div id="friends"></div><h3>Room invitations</h3><div id="roomInvites"></div><h3>Blocked players</h3><div id="blocked"></div>
 <h2>2. Game mode</h2><div class="tabs"><button id="solo">SOLO PLAY</button><button id="duo">TWO PLAYER</button><button id="squad">MULTIPLAYER</button></div>
+<div id="eclipsePass" style="margin:12px 0;padding:12px;border:1px solid #3c7568;border-radius:12px;background:rgba(20,55,48,.45)">
+ <h3 style="margin:0 0 6px">🌘 ECLIPSE PASS — COMING SOON</h3>
+ <p class="muted" style="margin:0 0 6px">Core game, Solo, 1v1 aur Squad sabhi players ke liye free rahenge.</p>
+ <p style="margin:0">Pass idea: exclusive outfits, skins, profile frames aur seasonal cosmetic rewards. No pay-to-win: movement speed, damage aur match advantage sabke liye equal.</p>
+ <small class="muted">Prototype only · Payments inactive · No subscription is being sold.</small>
+</div>
 <div id="onlineSetup" class="hidden"><p class="muted">Role choose karo, room create karo ya friend ka code enter karo.</p><label>My role</label><select id="myRole"><option value="runner">Runner / Chor</option><option value="hunter">Hunter / Sipahi</option></select><div class="row"><button id="createRoom">Create room</button><input id="joinCode" maxlength="6" placeholder="Room code"><button id="joinRoom">Join</button></div>
 <div id="roomBox" class="hidden"><h2>Room <b id="roomCode"></b></h2><div class="muted" id="roomInfo"></div><div id="members"></div><div class="row"><button class="secondary" id="copyCode">Copy code</button><button id="readyBtn">I'm Ready</button></div><div id="inviteFriends"></div><button id="startRoom" class="hidden">HOST: START MATCH</button><button class="secondary" id="leaveRoom">LEAVE ROOM</button></div></div>
 <p class="muted">Solo mode AI ke saath offline chalega. Online room mein signed-in players realtime sync honge.</p></section>
