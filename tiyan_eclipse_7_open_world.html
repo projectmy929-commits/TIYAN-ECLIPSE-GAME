@@ -187,7 +187,7 @@ const M = {
 
 // World Constants
 const CH = 80;
-const MAX_PLATFORMS = 14;
+const MAX_PLATFORMS = 200;
 const groundGeo = new THREE.PlaneGeometry(CH, CH);
 groundGeo.rotateX(-Math.PI / 2);
 
@@ -755,7 +755,7 @@ function buildPlatform() {
     return;
   }
   const builtCount = platforms.reduce((count, platform) => count + (platform.permanent ? 0 : 1), 0);
-  if (builtCount >= MAX_PLATFORMS) return say(`Platform limit ${MAX_PLATFORMS}; ERASE a platform first`);
+  if (builtCount >= MAX_PLATFORMS) return say(`Platform limit ${MAX_PLATFORMS}; ERASE an older platform first`);
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
   const x = player.position.x + fx * 2.7;
