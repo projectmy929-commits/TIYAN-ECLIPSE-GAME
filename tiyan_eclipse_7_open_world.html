@@ -1137,7 +1137,7 @@ function animate() {
       movingSpeed = 12;
       player.rotation.y = Math.PI;
       const targetLaneX = lane * 2.3;
-      player.position.x += (targetLaneX - player.position.x) * Math.min(1, dt * 12);
+      player.position.x += (targetLaneX - player.position.x) * (1 - Math.exp(-14 * dt));
       velocityY -= 26 * dt;
       player.position.y = Math.max(0, player.position.y + velocityY * dt);
       if (player.position.y === 0) { velocityY = 0; onGround = true; }
@@ -1156,7 +1156,7 @@ function animate() {
       for (const o of things) {
         if (o.dead) continue;
         o.g.position.z += spd;
-        if (Math.abs(o.g.position.z) < 1.0 && o.lane === lane) {
+        if (Math.abs(o.g.position.z) < 1.0 && Math.abs(player.position.x - o.lane * 2.3) < 1.05) {
           if (o.type === 'coin') {
             coins++;
             energy = Math.min(100, energy + 5);
