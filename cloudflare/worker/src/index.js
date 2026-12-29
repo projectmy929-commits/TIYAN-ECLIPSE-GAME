@@ -238,6 +238,8 @@ export class RoomObject extends DurableObject {
         durationMs,
         mode: request.headers.get("x-te7-room-mode") || "duo",
         finished: false,
+        finishing: false,
+        finishAttempts: 0,
       };
       await this.ctx.storage.put(matchKey, nextMeta);
       await this.ctx.storage.setAlarm(startedAt + durationMs);
@@ -365,37 +367,48 @@ export class RoomObject extends DurableObject {
 
   async finishRound(reason) {
     const meta = await this.ctx.storage.get("match");
-    if (!meta || meta.finished) return;
+    if (!meta || meta.finished || meta.finishing) return;
     if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SERVICE_ROLE_KEY) {
       this.broadcast({ type: "error", message: "Server result service is not configured" });
       return;
     }
 
-    const response = await fetch(
-      `${this.env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/te7_server_finish_round`,
-      {
-        method: "POST",
-        headers: {
-          apikey: this.env.SUPABASE_SERVICE_ROLE_KEY,
-          authorization: `Bearer ${this.env.SUPABASE_SERVICE_ROLE_KEY}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ p_room: meta.roomId, p_reason: reason }),
-      },
-    );
-    if (!response.ok) {
-      this.broadcast({ type: "error", message: "Server could not save match result" });
-      return;
-    }
-
-    const result = await response.json();
-    if (result?.finished !== true) return;
-    meta.finished = true;
+    meta.finishing = true;
     await this.ctx.storage.put("match", meta);
-    await this.ctx.storage.deleteAlarm();
-    this.broadcast({ type: "round_finished", result: result.result, reason });
-  }
+    try {
+      const response = await fetch(
+        `${this.env.SUPABASE_URL.replace(/\\/$/, "")}/rest/v1/rpc/te7_server_finish_round`,
+        {
+          method: "POST",
+          headers: {
+            apikey: this.env.SUPABASE_SERVICE_ROLE_KEY,
+            authorization: `Bearer ${this.env.SUPABASE_SERVICE_ROLE_KEY}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ p_room: meta.roomId, p_reason: reason }),
+        },
+      );
+      if (!response.ok) throw new Error("Supabase result RPC returned " + response.status);
 
+      const result = await response.json();
+      meta.finished = true;
+      meta.finishing = false;
+      await this.ctx.storage.put("match", meta);
+      await this.ctx.storage.deleteAlarm();
+      this.broadcast({
+        type: "round_finished",
+        result: result?.result || "Round already finalized",
+        reason,
+      });
+    } catch (error) {
+      meta.finishing = false;
+      meta.finishAttempts = Number(meta.finishAttempts || 0) + 1;
+      await this.ctx.storage.put("match", meta);
+      const retryDelay = meta.finishAttempts <= 3 ? 5_000 : 60_000;
+      await this.ctx.storage.setAlarm(Date.now() + retryDelay);
+      this.broadcast({ type: "error", message: "Match result save failed; server will retry." });
+    }
+  }
 
   async alarm() {
     const meta = await this.ctx.storage.get("match");
