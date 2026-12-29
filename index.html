@@ -167,7 +167,7 @@ $('solo').onclick=async()=>{
 $('duo').onclick=()=>{window.roomMode='duo';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Two Player · max 2'};
 $('squad').onclick=()=>{window.roomMode='squad';$('onlineSetup').classList.remove('hidden');$('roomInfo').textContent='Multiplayer Squad · max 8'};
 async function teardownRoomChannels(){const channels=[roomChannel,presenceChannel].filter(Boolean);roomChannel=null;presenceChannel=null;if(channels.length)await Promise.all(channels.map(ch=>sb.removeChannel(ch)))}
-function stopGameSocket(){intentionalSocketClose=true;if(gameSocketRetry){clearTimeout(gameSocketRetry);gameSocketRetry=null}const old=gameSocket;gameSocket=null;if(old&&old.readyState<2){try{old.close(1000,'Leaving room')}catch{}}}
+function stopGameSocket(){intentionalSocketClose=true;if(gameSocketRetry){clearTimeout(gameSocketRetry);gameSocketRetry=null}const old=gameSocket;gameSocket=null;if(old&&old.readyState<2){old.__te7IntentionalClose=true;try{old.close(1000,'Leaving room')}catch{}}}
 async function leaveRoomLocal(message='Returned to lobby'){stopGameSocket();await teardownRoomChannels();currentRoom=null;roomMembers=[];gameStarted=false;$('roomBox').classList.add('hidden');window.TE7EndOnline?.({result:message});socialMessage(message)}
 async function enterRoom(r){currentRoom={id:r.room_id||r.id,room_code:r.room_code,mode:r.mode};gameStarted=false;$('roomBox').classList.remove('hidden');$('roomCode').textContent=currentRoom.room_code;await refreshRoom();await subscribeRoom()}
 $('createRoom').onclick=async()=>{const mode=window.roomMode||'duo';$('roomInfo').textContent='Creating room…';const {data,error}=await sb.rpc('te7_create_room',{p_mode:mode,p_role:$('myRole').value});if(error){socialMessage(error.message,true);return}await enterRoom(data);socialMessage('Room created. Share the room code with friends.')};
@@ -211,7 +211,9 @@ async function connectGameSocket(){
  endpoint.pathname='/room/'+currentRoom.id;
  endpoint.search='';endpoint.hash='';
  intentionalSocketClose=false;
+ const socketRoomId=currentRoom.id;
  const ws=new WebSocket(endpoint.toString(),['te7.v1','bearer.'+session.access_token]);
+ ws.__te7IntentionalClose=false;
  gameSocket=ws;
  ws.onopen=()=>{gameSocketRetryAttempt=0;socialMessage('Cloudflare room WebSocket connected.')};
  ws.onmessage=event=>{
@@ -227,7 +229,7 @@ async function connectGameSocket(){
  ws.onerror=()=>socialMessage('Room WebSocket interrupted; reconnecting…',true);
  ws.onclose=()=>{
   if(gameSocket===ws)gameSocket=null;
-  if(!intentionalSocketClose&&currentRoom&&gameStarted&&!gameSocketRetry){
+  if(!ws.__te7IntentionalClose&&currentRoom?.id===socketRoomId&&gameStarted&&!gameSocketRetry){
    const delay=Math.min(15000,750*Math.pow(2,gameSocketRetryAttempt++));
    gameSocketRetry=setTimeout(()=>{gameSocketRetry=null;void connectGameSocket()},delay);
   }
